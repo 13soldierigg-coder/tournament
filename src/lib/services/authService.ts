@@ -1,3 +1,4 @@
+import { authMessage, profileFields } from '@/lib/account';
 import { UserProfile, UserRole, AuthSession, RegisterOrganizerData } from '@/types/auth';
 import { isSupabaseConfigured } from './tournamentService';
 import { createClient } from '@/lib/supabase/client';
@@ -20,7 +21,8 @@ export const DEMO_ACCOUNTS: UserProfile[] = [
     role: 'organizer',
     clubName: 'CLB Cầu Lông Đống Đa - Hà Nội',
     phoneNumber: '0912345678',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+    avatarUrl:
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
     createdAt: '2026-01-01T00:00:00Z',
   },
   {
@@ -31,7 +33,8 @@ export const DEMO_ACCOUNTS: UserProfile[] = [
     clubName: 'Tổ Trọng Tài Quốc Gia',
     assignedCourts: [1, 2, 3, 4],
     phoneNumber: '0987654321',
-    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
+    avatarUrl:
+      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
     createdAt: '2026-01-01T00:00:00Z',
   },
   {
@@ -41,7 +44,8 @@ export const DEMO_ACCOUNTS: UserProfile[] = [
     role: 'admin',
     clubName: 'Badminton Platform Operations',
     phoneNumber: '0900000000',
-    avatarUrl: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80',
+    avatarUrl:
+      'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80',
     createdAt: '2026-01-01T00:00:00Z',
   },
 ];
@@ -154,9 +158,8 @@ export async function signInWithEmail(
       });
 
       if (!error && data?.user) {
-        const meta = data.user.user_metadata || {};
-        const role: UserRole =
-          (data.user.app_metadata?.role as UserRole) || 'athlete';
+        const meta = profileFields(data.user.user_metadata);
+        const role: UserRole = (data.user.app_metadata?.role as UserRole) || 'athlete';
 
         let fullName = meta.full_name || meta.name || normalized.split('@')[0];
         let clubName = meta.club_name || '';
@@ -202,7 +205,7 @@ export async function signInWithEmail(
         const session = setSession(userProfile, data.session?.access_token);
         return { success: true, session };
       }
-      return { success: false, error: error?.message || 'Email hoặc mật khẩu không chính xác' };
+      return { success: false, error: authMessage(error) };
     } catch (err) {
       return { success: false, error: 'Không thể kết nối dịch vụ đăng nhập' };
     }
@@ -284,7 +287,9 @@ export async function signUpOrganizer(
         email: normalizedEmail,
         password: data.password,
         options: {
+          emailRedirectTo: window.location.origin + '/auth/callback',
           data: {
+            request_organizer: true,
             full_name: normalizedName,
             club_name: normalizedClub,
             phone: normalizedPhone,
@@ -293,7 +298,7 @@ export async function signUpOrganizer(
       });
 
       if (error) {
-        return { success: false, error: error.message };
+        return { success: false, error: authMessage(error) };
       }
 
       if (authData?.user) {
@@ -367,7 +372,10 @@ export async function signInWithCourtPinAsync(
         const session = setSession(refereeUser);
         return { success: true, session };
       }
-      return { success: false, error: data?.message || error?.message || 'Mã PIN sân không chính xác' };
+      return {
+        success: false,
+        error: data?.message || error?.message || 'Mã PIN sân không chính xác',
+      };
     } catch (err) {
       return { success: false, error: 'Không thể kết nối dịch vụ xác thực PIN' };
     }

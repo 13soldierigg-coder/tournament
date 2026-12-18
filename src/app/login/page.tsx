@@ -25,17 +25,14 @@ import { useLanguage } from '@/i18n';
 import { PublicLayout } from '@/components/home/PublicLayout';
 import base from '@/components/home/home.module.css';
 import s from '@/components/auth/auth.module.css';
+import { safeNext } from '@/lib/account';
+import { GoogleButton } from '@/components/auth/GoogleButton';
 import { UserRole } from '@/types/auth';
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawRedirect = searchParams.get('redirect') || '/admin/tournaments';
-  const redirectUrl =
-    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
-      ? rawRedirect
-      : '/admin/tournaments';
-
+  const redirectUrl = safeNext(searchParams.get('redirect'), '/admin/tournaments');
   const { loginWithRole, loginWithEmail, loginWithCourtPin } = useAuth();
   const { locale } = useLanguage();
   const isEn = locale === 'en';
@@ -68,15 +65,20 @@ function LoginForm() {
 
     if (res.success) {
       const role = res.role;
-      if (!searchParams.get('redirect') && role !== 'admin' && role !== 'organizer') {
-        window.location.assign('/');
+      if (role === 'admin') {
+        window.location.assign(
+          '/account?verify=1&next=' + encodeURIComponent(safeNext(searchParams.get('redirect')))
+        );
+        return;
+      }
+      if (!searchParams.get('redirect') && role !== 'organizer') {
+        window.location.assign('/account');
         return;
       }
       if (
         redirectUrl.startsWith('/admin') &&
         !/^\/admin\/tournaments\/[^/]+\/dispatch(?:[/?]|$)/.test(redirectUrl) &&
-        role !== 'organizer' &&
-        role !== 'admin'
+        role !== 'organizer'
       ) {
         setIsSubmitting(false);
         setErrorMessage(
@@ -123,12 +125,12 @@ function LoginForm() {
               <div className={s.brandMark}>
                 <Trophy />
               </div>
-              <h1>{isEn ? 'Tournament Operations Portal' : 'Cổng Quản Trị & Vận Hành Giải'}</h1>
+              <h1>{isEn ? 'VT Badminton account' : 'Tài khoản VT Badminton'}</h1>
             </div>
             <p className={s.brandLead}>
               {isEn
                 ? 'Sign in to organize tournaments, review VietQR payment receipts, draw brackets, and coordinate courts.'
-                : 'Đăng nhập để tạo giải đấu, đối soát biên lai VietQR, bốc thăm chia bảng và điều phối sân thi đấu.'}
+                : 'Đăng ký thi đấu, theo dõi các giải đã tham gia hoặc điều hành giải của câu lạc bộ.'}
             </p>
           </div>
 
@@ -214,6 +216,13 @@ function LoginForm() {
             </button>
           </div>
 
+          {searchParams.get('notice') === 'expired' && (
+            <p className={s.alertInfo} role="alert">
+              {isEn
+                ? 'This link is invalid or expired. Request a new link in this browser.'
+                : 'Liên kết không hợp lệ hoặc đã hết hạn. Hãy yêu cầu liên kết mới trên trình duyệt này.'}
+            </p>
+          )}
           {errorMessage && (
             <div className={s.alertError} role="alert">
               <AlertCircle />
@@ -313,12 +322,14 @@ function LoginForm() {
 
           {activeTab === 'email' && (
             <form onSubmit={handleEmailSubmit} className={s.formStack}>
+              <GoogleButton en={isEn} next={safeNext(searchParams.get('redirect'))} />
               <div className={s.field}>
                 <label htmlFor="login-email" className={s.label}>
                   <Mail />
                   {isEn ? 'Email Address' : 'Địa chỉ Email'}
                 </label>
                 <input
+                  autoComplete="email"
                   id="login-email"
                   type="email"
                   required
@@ -335,6 +346,9 @@ function LoginForm() {
                     <Lock />
                     {isEn ? 'Password' : 'Mật khẩu'}
                   </label>
+                  <Link href="/forgot-password" className={s.switchLink}>
+                    {isEn ? 'Forgot password?' : 'Quên mật khẩu?'}
+                  </Link>
                   {isDev && (
                     <span className={s.labelNote}>
                       {isEn ? 'Any password for test mode' : 'Tùy ý ở chế độ test'}
@@ -342,6 +356,8 @@ function LoginForm() {
                   )}
                 </div>
                 <input
+                  autoComplete="current-password"
+                  required={!isDev}
                   id="login-password"
                   type="password"
                   value={password}
@@ -416,12 +432,21 @@ function LoginForm() {
           )}
 
           <div className={s.footerSwitch}>
-            <span>
-              {isEn ? "Don't have an Organizer account?" : 'Chưa có tài khoản Ban Tổ Chức?'}
-            </span>
-            <Link href="/register/organizer" className={s.switchLink}>
-              {isEn ? 'Register Club Account' : 'Đăng ký tài khoản mới'}
+            <Link
+              href={
+                '/register/athlete?redirect=' +
+                encodeURIComponent(safeNext(searchParams.get('redirect')))
+              }
+              className={s.switchLink}
+            >
+              {isEn ? 'Create athlete account' : 'Đăng ký VĐV'}
               <ArrowRight />
+            </Link>
+            <Link href="/register/organizer" className={s.switchLink}>
+              {isEn ? 'Organizer registration' : 'Đăng ký BTC'}
+            </Link>
+            <Link href="/resend-confirmation" className={s.switchLink}>
+              {isEn ? 'Resend confirmation' : 'Gửi lại thư xác nhận'}
             </Link>
           </div>
         </section>

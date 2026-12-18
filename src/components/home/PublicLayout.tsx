@@ -104,6 +104,7 @@ export function PublicLayout({
             <div className={s.mobileMenu}>
               {user ? (
                 <>
+                  <Link href="/account">{en ? 'My account' : 'Tài khoản của tôi'}</Link>
                   {(isOrganizer || isAdmin) && <Link href="/admin/tournaments">{manage}</Link>}
                   {(isReferee || isAdmin || isOrganizer) && (
                     <Link href="/prototypes/umpire-scoring">
@@ -128,7 +129,7 @@ export function PublicLayout({
                 {login}
               </Link>
             )}
-            {showOrganizerActions && (
+            {showOrganizerActions && !isAdmin && (
               <Link href={createUrl} className={s.primary}>
                 <Plus />
                 {en ? 'Create' : 'Tạo giải'}

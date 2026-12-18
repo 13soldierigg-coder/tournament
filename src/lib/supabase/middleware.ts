@@ -54,6 +54,19 @@ export async function updateSession(request: NextRequest) {
       if (user) {
         isAuthenticated = true;
         userRole = (user.app_metadata?.role as string) || 'athlete';
+        if (userRole === 'admin') {
+          isAuthenticated = false;
+          const check = await supabase.rpc('is_platform_admin');
+          if (check.error || !check.data) {
+            const target = new URL('/account', request.url);
+            target.searchParams.set('verify', '1');
+            target.searchParams.set('next', pathname);
+            const res = NextResponse.redirect(target);
+            for (const c of supabaseResponse.cookies.getAll()) res.cookies.set(c);
+            return res;
+          }
+          isAuthenticated = true;
+        }
       }
     } catch (err) {
       console.warn('Middleware Supabase auth error:', err);

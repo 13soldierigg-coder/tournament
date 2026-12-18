@@ -522,6 +522,14 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      vt_account: { Args: Record<string, never>; Returns: import('@/lib/account').AccountData };
+      vt_activate_admin: { Args: Record<string, never>; Returns: undefined };
+      vt_request_organizer: { Args: { p_club: string }; Returns: undefined };
+      vt_review_organizer: {
+        Args: { p_request: string; p_approve: boolean; p_reason: string };
+        Returns: undefined;
+      };
+      is_platform_admin: { Args: Record<string, never>; Returns: boolean };
       is_tournament_organizer: {
         Args: { p_tournament_id: string };
         Returns: boolean;

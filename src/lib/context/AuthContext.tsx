@@ -5,7 +5,6 @@ import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { UserProfile, UserRole, AuthSession, RegisterOrganizerData } from '@/types/auth';
 import {
   getCurrentSession,
-  getCurrentUser,
   signInWithQuickRole,
   signInWithEmail,
   signUpOrganizer,
@@ -15,6 +14,7 @@ import {
   subscribeToAuthState,
 } from '@/lib/services/authService';
 import { isSupabaseConfigured } from '@/lib/services/tournamentService';
+import { profileFields } from '@/lib/account';
 import { createClient } from '@/lib/supabase/client';
 
 interface AuthContextType {
@@ -43,7 +43,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 function toUserProfile(activeUser: SupabaseUser): UserProfile {
-  const meta = activeUser.user_metadata || {};
+  const meta = profileFields(activeUser.user_metadata);
   const role: UserRole = (activeUser.app_metadata?.role as UserRole) || 'athlete';
   return {
     id: activeUser.id,
@@ -64,6 +64,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    let revision = 0;
 
     // 1. Initial hydration from local storage / cache
     const current = getCurrentSession();
@@ -80,7 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         supabase.auth
           .getSession()
           .then(async ({ data: { session: sbSession } }) => {
-            if (!active) return;
+            if (!active || revision) return;
             if (sbSession?.user) {
               const initialProfile = toUserProfile(sbSession.user);
               setUser(initialProfile);
@@ -93,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
               try {
                 const { data: freshData } = await supabase.auth.getUser();
-                if (active && freshData?.user) {
+                if (active && !revision && freshData?.user) {
                   const freshProfile = toUserProfile(freshData.user);
                   setUser(freshProfile);
                   setSession({
@@ -114,7 +115,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           });
 
         const { data: authListener } = supabase.auth.onAuthStateChange((_event, sbSession) => {
-          if (!sbSession) {
+          if (!active) return;
+          revision++;
+          setIsLoading(false);
+          if (sbSession) {
+            const profile = toUserProfile(sbSession.user);
+            setUser(profile);
+            setSession({
+              user: profile,
+              token: sbSession.access_token,
+              expiresAt: (sbSession.expires_at || 0) * 1000,
+            });
+          } else {
             // User signed out in another tab or expired
             const localSession = getCurrentSession();
             // If local session was not a demo account, clear it

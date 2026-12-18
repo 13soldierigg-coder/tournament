@@ -24,7 +24,7 @@ import s from '@/components/auth/auth.module.css';
 
 export default function RegisterOrganizerPage() {
   const router = useRouter();
-  const { registerOrganizer } = useAuth();
+  const { registerOrganizer, user } = useAuth();
   const { locale } = useLanguage();
   const isEn = locale === 'en';
 
@@ -66,8 +66,8 @@ export default function RegisterOrganizerPage() {
       if (res.pendingApproval) {
         setSuccessMessage(
           isEn
-            ? 'Your account was created. Organizer access will be enabled after approval.'
-            : 'Tài khoản đã được tạo. Quyền Ban Tổ Chức sẽ được mở sau khi được phê duyệt.'
+            ? 'Check your inbox for a confirmation link if required. Organizer requests are reviewed separately.'
+            : 'Nếu nhận được thư xác nhận, hãy mở liên kết trong cùng trình duyệt. Đề nghị cấp quyền BTC sẽ được xét duyệt riêng.'
         );
       } else {
         router.push('/admin/tournaments');
@@ -159,99 +159,112 @@ export default function RegisterOrganizerPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className={s.formStack}>
-                <div className={s.field}>
-                  <label htmlFor="org-fullname" className={s.label}>
-                    <User />
-                    {isEn ? 'Representative Full Name' : 'Họ và tên người đại diện'}{' '}
-                    <span className={s.req}>*</span>
-                  </label>
-                  <input
-                    id="org-fullname"
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="VD: Nguyễn Văn Hùng"
-                    className={s.input}
-                  />
-                </div>
-
-                <div className={s.field}>
-                  <label htmlFor="org-club" className={s.label}>
-                    <Building />
-                    {isEn ? 'Club / Organization Name' : 'Tên câu lạc bộ / Đơn vị tổ chức'}{' '}
-                    <span className={s.req}>*</span>
-                  </label>
-                  <input
-                    id="org-club"
-                    type="text"
-                    required
-                    value={clubName}
-                    onChange={(e) => setClubName(e.target.value)}
-                    placeholder="VD: CLB Cầu Lông Đống Đa - Hà Nội"
-                    className={s.input}
-                  />
-                </div>
-
-                <div className={s.row2}>
+              {user || successMessage ? (
+                <Link href={user ? '/account' : '/login'} className={s.submitBtn}>
+                  {user
+                    ? isEn
+                      ? 'Manage organizer request'
+                      : 'Quản lý đề nghị BTC'
+                    : isEn
+                      ? 'Sign in'
+                      : 'Đăng nhập'}
+                </Link>
+              ) : (
+                <form onSubmit={handleSubmit} className={s.formStack}>
                   <div className={s.field}>
-                    <label htmlFor="org-email" className={s.label}>
-                      <Mail />
-                      {isEn ? 'Email' : 'Email đăng ký'} <span className={s.req}>*</span>
+                    <label htmlFor="org-fullname" className={s.label}>
+                      <User />
+                      {isEn ? 'Representative Full Name' : 'Họ và tên người đại diện'}{' '}
+                      <span className={s.req}>*</span>
                     </label>
                     <input
-                      id="org-email"
-                      type="email"
+                      id="org-fullname"
+                      type="text"
                       required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="btc@clbcau.vn"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="VD: Nguyễn Văn Hùng"
                       className={s.input}
                     />
                   </div>
 
                   <div className={s.field}>
-                    <label htmlFor="org-phone" className={s.label}>
-                      <Phone />
-                      {isEn ? 'Phone Number' : 'Số điện thoại'}
+                    <label htmlFor="org-club" className={s.label}>
+                      <Building />
+                      {isEn ? 'Club / Organization Name' : 'Tên câu lạc bộ / Đơn vị tổ chức'}{' '}
+                      <span className={s.req}>*</span>
                     </label>
                     <input
-                      id="org-phone"
-                      type="tel"
-                      value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
-                      placeholder="0912345678"
+                      id="org-club"
+                      type="text"
+                      required
+                      value={clubName}
+                      onChange={(e) => setClubName(e.target.value)}
+                      placeholder="VD: CLB Cầu Lông Đống Đa - Hà Nội"
                       className={s.input}
                     />
                   </div>
-                </div>
 
-                <div className={s.field}>
-                  <label htmlFor="org-password" className={s.label}>
-                    <Lock />
-                    {isEn ? 'Password' : 'Mật khẩu quản trị'}
-                  </label>
-                  <input
-                    id="org-password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={isEn ? 'Create a strong password' : 'Nhập mật khẩu bảo mật'}
-                    className={s.input}
-                  />
-                </div>
+                  <div className={s.row2}>
+                    <div className={s.field}>
+                      <label htmlFor="org-email" className={s.label}>
+                        <Mail />
+                        {isEn ? 'Email' : 'Email đăng ký'} <span className={s.req}>*</span>
+                      </label>
+                      <input
+                        id="org-email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="btc@clbcau.vn"
+                        className={s.input}
+                      />
+                    </div>
 
-                <button type="submit" disabled={isSubmitting} className={s.submitBtn}>
-                  {isSubmitting ? <Loader2 className="animate-spin" /> : <UserPlus />}
-                  {isEn
-                    ? 'Complete Registration & Open Dashboard'
-                    : 'Hoàn Tất Đăng Ký & Vào Quản Trị'}
-                </button>
-              </form>
+                    <div className={s.field}>
+                      <label htmlFor="org-phone" className={s.label}>
+                        <Phone />
+                        {isEn ? 'Phone Number' : 'Số điện thoại'}
+                      </label>
+                      <input
+                        id="org-phone"
+                        type="tel"
+                        value={phoneNumber}
+                        onChange={(e) => setPhoneNumber(e.target.value)}
+                        placeholder="0912345678"
+                        className={s.input}
+                      />
+                    </div>
+                  </div>
+
+                  <div className={s.field}>
+                    <label htmlFor="org-password" className={s.label}>
+                      <Lock />
+                      {isEn ? 'Password' : 'Mật khẩu · tối thiểu 12 ký tự'}
+                    </label>
+                    <input
+                      id="org-password"
+                      required
+                      minLength={12}
+                      autoComplete="new-password"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={isEn ? 'Create a strong password' : 'Nhập mật khẩu bảo mật'}
+                      className={s.input}
+                    />
+                  </div>
+
+                  <button type="submit" disabled={isSubmitting} className={s.submitBtn}>
+                    {isSubmitting ? <Loader2 className="animate-spin" /> : <UserPlus />}
+                    {isEn ? 'Request organizer access' : 'Gửi đề nghị cấp quyền BTC'}
+                  </button>
+                </form>
+              )}
 
               <div className={s.footerSwitch}>
-                <span>{isEn ? 'Already have an account?' : 'Đã có tài khoản Ban Tổ Chức?'}</span>
+                <span>{isEn ? 'Already have an account?' : 'Đã có tài khoản?'}</span>
                 <Link href="/login" className={s.switchLink}>
                   {isEn ? 'Sign In' : 'Đăng nhập ngay'}
                   <ArrowRight />
