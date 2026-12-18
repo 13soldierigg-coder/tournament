@@ -4,6 +4,7 @@ import React from 'react';
 import { Sparkles } from 'lucide-react';
 import { useLanguage } from '@/i18n';
 import { EventFormState } from './types';
+import s from './wizard.module.css';
 
 interface ScoringRulesStepProps {
   events: EventFormState[];
@@ -15,44 +16,44 @@ export function ScoringRulesStep({ events, updateEvent }: ScoringRulesStepProps)
   const cT = t.adminCreator;
 
   return (
-    <div className="space-y-6 bg-slate-900/50 border border-slate-800 p-6 md:p-8 rounded-2xl">
-      <h2 className="text-lg font-bold text-white flex items-center gap-2">
-        <Sparkles className="w-5 h-5 text-cyan-400" />
-        {cT.step3Title}: {cT.step3Desc}
-      </h2>
+    <section className={s.sheet}>
+      <div className={s.sheetHead}>
+        <h2>
+          <Sparkles />
+          <span>
+            {cT.step3Title}: {cT.step3Desc}
+          </span>
+        </h2>
+      </div>
 
-      <div className="space-y-6">
+      <div className={s.eventList}>
         {events.map((ev, index) => (
-          <div
-            key={ev.id}
-            className="p-5 bg-slate-950 border border-slate-800 rounded-xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-              <span className="text-sm font-bold text-emerald-400">
+          <div key={ev.id} className={s.eventCard}>
+            <div className={s.eventHead}>
+              <h3>
                 #{index + 1}: {ev.name} ({ev.format})
-              </span>
-              <span className="text-xs text-slate-400 uppercase font-semibold">
-                {ev.eventType}
-              </span>
+              </h3>
+              <span className={s.eventMetaPill}>{ev.eventType}</span>
             </div>
 
             {ev.format === 'group_knockout' ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Vòng Bảng */}
-                <div className="p-4 bg-slate-900/60 rounded-xl border border-slate-800 space-y-3">
-                  <h4 className="text-xs font-black uppercase text-amber-400 tracking-wider">
-                    {cT.groupScoringLabel}
-                  </h4>
-                  <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">
+              <div className={s.grid2}>
+                <div className={s.subPanel}>
+                  <h4>{cT.groupScoringLabel}</h4>
+                  <div className={s.field}>
+                    <label htmlFor={`grp-score-${ev.id}`} className={s.label}>
                       {cT.scoringPresetLabel}
                     </label>
                     <select
+                      id={`grp-score-${ev.id}`}
                       value={ev.groupScoringPreset}
                       onChange={(e) =>
-                        updateEvent(ev.id, { groupScoringPreset: e.target.value as any })
+                        updateEvent(ev.id, {
+                          groupScoringPreset: e.target
+                            .value as EventFormState['groupScoringPreset'],
+                        })
                       }
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                      className={s.select}
                     >
                       <option value="sudden_death_31">{cT.presetSuddenDeath31}</option>
                       <option value="short_15_21">{cT.presetShort15}</option>
@@ -62,21 +63,21 @@ export function ScoringRulesStep({ events, updateEvent }: ScoringRulesStepProps)
                   </div>
                 </div>
 
-                {/* Vòng Knockout */}
-                <div className="p-4 bg-slate-900/60 rounded-xl border border-slate-800 space-y-3">
-                  <h4 className="text-xs font-black uppercase text-emerald-400 tracking-wider">
-                    {cT.knockoutScoringLabel}
-                  </h4>
-                  <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">
+                <div className={s.subPanel}>
+                  <h4>{cT.knockoutScoringLabel}</h4>
+                  <div className={s.field}>
+                    <label htmlFor={`ko-score-${ev.id}`} className={s.label}>
                       {cT.scoringPresetLabel}
                     </label>
                     <select
+                      id={`ko-score-${ev.id}`}
                       value={ev.scoringPreset}
                       onChange={(e) =>
-                        updateEvent(ev.id, { scoringPreset: e.target.value as any })
+                        updateEvent(ev.id, {
+                          scoringPreset: e.target.value as EventFormState['scoringPreset'],
+                        })
                       }
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                      className={s.select}
                     >
                       <option value="bwf_standard_21_30">{cT.presetBwf}</option>
                       <option value="short_15_21">{cT.presetShort15}</option>
@@ -87,18 +88,20 @@ export function ScoringRulesStep({ events, updateEvent }: ScoringRulesStepProps)
                 </div>
               </div>
             ) : (
-              /* Knockout / Round Robin */
-              <div className="space-y-4">
-                <div>
-                  <label className="text-xs text-slate-300 font-semibold block mb-1">
+              <div className={s.subPanel}>
+                <div className={s.field}>
+                  <label htmlFor={`score-preset-${ev.id}`} className={s.label}>
                     {cT.scoringPresetLabel}
                   </label>
                   <select
+                    id={`score-preset-${ev.id}`}
                     value={ev.scoringPreset}
                     onChange={(e) =>
-                      updateEvent(ev.id, { scoringPreset: e.target.value as any })
+                      updateEvent(ev.id, {
+                        scoringPreset: e.target.value as EventFormState['scoringPreset'],
+                      })
                     }
-                    className="w-full sm:w-80 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white outline-none"
+                    className={s.select}
                   >
                     <option value="bwf_standard_21_30">{cT.presetBwf}</option>
                     <option value="short_15_21">{cT.presetShort15}</option>
@@ -109,19 +112,20 @@ export function ScoringRulesStep({ events, updateEvent }: ScoringRulesStepProps)
                 </div>
 
                 {ev.scoringPreset === 'custom' && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-slate-900 rounded-lg">
-                    <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">
+                  <div className={s.customRulesBox}>
+                    <div className={s.field}>
+                      <label htmlFor={`games-${ev.id}`} className={s.label}>
                         {cT.gamesPerMatchLabel}
                       </label>
                       <select
+                        id={`games-${ev.id}`}
                         value={ev.gamesPerMatch}
                         onChange={(e) =>
                           updateEvent(ev.id, {
-                            gamesPerMatch: parseInt(e.target.value, 10) as any,
+                            gamesPerMatch: parseInt(e.target.value, 10) as 1 | 3 | 5,
                           })
                         }
-                        className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-white"
+                        className={s.select}
                       >
                         <option value={1}>1 Set</option>
                         <option value={3}>3 Sets (Thắng 2)</option>
@@ -129,11 +133,12 @@ export function ScoringRulesStep({ events, updateEvent }: ScoringRulesStepProps)
                       </select>
                     </div>
 
-                    <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">
+                    <div className={s.field}>
+                      <label htmlFor={`pts-${ev.id}`} className={s.label}>
                         {cT.pointsPerGameLabel}
                       </label>
                       <input
+                        id={`pts-${ev.id}`}
                         type="number"
                         value={ev.pointsPerGame}
                         onChange={(e) =>
@@ -141,15 +146,16 @@ export function ScoringRulesStep({ events, updateEvent }: ScoringRulesStepProps)
                             pointsPerGame: parseInt(e.target.value, 10) || 21,
                           })
                         }
-                        className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-white"
+                        className={`${s.input} ${s.tabularInput}`}
                       />
                     </div>
 
-                    <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">
+                    <div className={s.field}>
+                      <label htmlFor={`cap-${ev.id}`} className={s.label}>
                         {cT.maxCapLabel}
                       </label>
                       <input
+                        id={`cap-${ev.id}`}
                         type="number"
                         value={ev.maxCapPoints}
                         onChange={(e) =>
@@ -157,24 +163,20 @@ export function ScoringRulesStep({ events, updateEvent }: ScoringRulesStepProps)
                             maxCapPoints: parseInt(e.target.value, 10) || 30,
                           })
                         }
-                        className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-white"
+                        className={`${s.input} ${s.tabularInput}`}
                       />
                     </div>
 
-                    <div className="flex items-center gap-2 pt-4">
+                    <label className={s.checkRow} htmlFor={`sd-${ev.id}`}>
                       <input
                         type="checkbox"
                         id={`sd-${ev.id}`}
                         checked={ev.isSuddenDeath}
-                        onChange={(e) =>
-                          updateEvent(ev.id, { isSuddenDeath: e.target.checked })
-                        }
-                        className="rounded border-slate-700 text-emerald-500 focus:ring-emerald-500"
+                        onChange={(e) => updateEvent(ev.id, { isSuddenDeath: e.target.checked })}
+                        className={s.checkbox}
                       />
-                      <label htmlFor={`sd-${ev.id}`} className="text-[11px] text-slate-300">
-                        {cT.suddenDeathLabel}
-                      </label>
-                    </div>
+                      <span>{cT.suddenDeathLabel}</span>
+                    </label>
                   </div>
                 )}
               </div>
@@ -182,6 +184,6 @@ export function ScoringRulesStep({ events, updateEvent }: ScoringRulesStepProps)
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

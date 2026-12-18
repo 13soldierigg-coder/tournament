@@ -2,9 +2,13 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { ShieldAlert, LogIn, ArrowLeft, Sparkles, Loader2 } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { ShieldAlert, LogIn, ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/lib/context/AuthContext';
+import { useLanguage } from '@/i18n';
+import { PublicLayout } from '@/components/home/PublicLayout';
+import base from '@/components/home/home.module.css';
+import s from '@/components/auth/auth.module.css';
 import { UserRole } from '@/types/auth';
 
 interface ProtectedRouteProps {
@@ -18,65 +22,85 @@ export function ProtectedRoute({
   allowedRoles = ['organizer', 'admin'],
   requiredPermissionName = 'Ban Tổ Chức & Điều Hành',
 }: ProtectedRouteProps) {
-  const { user, isLoading, isAuthenticated, loginWithRole } = useAuth();
+  const { user, isLoading, isAuthenticated } = useAuth();
   const pathname = usePathname();
+  const router = useRouter();
+  const { locale } = useLanguage();
+  const isEn = locale === 'en';
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-slate-400 gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-cyan-400" />
-        <p className="text-xs font-semibold tracking-wider uppercase">Đang kiểm tra quyền truy cập...</p>
-      </div>
+      <PublicLayout activeNav="none" onLive={() => router.push('/scoreboard')}>
+        <main className={s.canvas}>
+          <div className={base.wrap}>
+            <div className={s.guardWrap} aria-busy="true">
+              <div className={s.guardCard}>
+                <div className={s.skeletonCard}>
+                  <div className={s.skeletonLine} data-size="lg" />
+                  <div className={s.skeletonLine} data-size="md" />
+                  <div className={s.skeletonLine} />
+                  <div className={s.skeletonLine} data-size="btn" />
+                </div>
+                <p className={s.guardBody}>
+                  {isEn ? 'Checking access permissions…' : 'Đang kiểm tra quyền truy cập…'}
+                </p>
+              </div>
+            </div>
+          </div>
+        </main>
+      </PublicLayout>
     );
   }
 
   // 1. Chưa đăng nhập
   if (!isAuthenticated || !user) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full p-6 sm:p-8 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl space-y-6 text-center backdrop-blur">
-          <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto shadow-lg shadow-amber-500/10">
-            <ShieldAlert className="w-8 h-8" />
+      <PublicLayout activeNav="none" onLive={() => router.push('/scoreboard')}>
+        <main className={s.canvas}>
+          <div className={base.wrap}>
+            <div className={s.guardWrap}>
+              <div className={s.guardCard}>
+                <div className={s.guardHead}>
+                  <div className={s.guardIcon} data-tone="warn">
+                    <ShieldAlert />
+                  </div>
+                  <h2>
+                    {isEn ? 'Organizer Authentication Required' : 'Yêu Cầu Xác Thực Quyền Quản Trị'}
+                  </h2>
+                </div>
+
+                <p className={s.guardBody}>
+                  {isEn ? (
+                    <>
+                      The <strong>{requiredPermissionName}</strong> area is reserved for authorized
+                      organizers, referees, or platform administrators.
+                    </>
+                  ) : (
+                    <>
+                      Khu vực <strong>{requiredPermissionName}</strong> chỉ dành riêng cho Ban Tổ
+                      Chức, Trọng Tài hoặc Quản Trị Viên giải đấu.
+                    </>
+                  )}
+                </p>
+
+                <div className={s.guardActions}>
+                  <Link
+                    href={`/login?redirect=${encodeURIComponent(pathname)}`}
+                    className={s.submitBtn}
+                  >
+                    <LogIn />
+                    {isEn ? 'Sign In to System' : 'Đăng Nhập Vào Hệ Thống'}
+                  </Link>
+                  <Link href="/" className={s.outlineBtn}>
+                    <ArrowLeft />
+                    {isEn ? 'Back to Home' : 'Quay Lại Trang Chủ'}
+                  </Link>
+                </div>
+              </div>
+            </div>
           </div>
-
-          <div className="space-y-2">
-            <h2 className="text-xl font-black text-white tracking-tight">
-              Yêu Cầu Xác Thực Quyền Quản Trị
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Khu vực <span className="text-cyan-400 font-semibold">{requiredPermissionName}</span> chỉ dành riêng cho Ban Tổ Chức, Trọng Tài hoặc Quản Trị Viên giải đấu.
-            </p>
-          </div>
-
-          <div className="space-y-3 pt-2">
-            <Link
-              href={`/login?redirect=${encodeURIComponent(pathname)}`}
-              className="w-full py-3 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition-all active:scale-95"
-            >
-              <LogIn className="w-4 h-4" />
-              Đăng Nhập Vào Hệ Thống
-            </Link>
-
-            {process.env.NODE_ENV === 'development' && (
-              <button
-                onClick={() => loginWithRole('organizer')}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500/20 to-teal-500/20 hover:from-emerald-500/30 hover:to-teal-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-95"
-              >
-                <Sparkles className="w-4 h-4 text-emerald-400" />
-                [Dev Only] Vào Nhanh Với Tư Cách BTC
-              </button>
-            )}
-
-            <Link
-              href="/"
-              className="w-full py-2.5 px-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Quay Lại Trang Chủ
-            </Link>
-          </div>
-        </div>
-      </div>
+        </main>
+      </PublicLayout>
     );
   }
 
@@ -84,42 +108,43 @@ export function ProtectedRoute({
   const hasPermission = allowedRoles.includes(user.role);
   if (!hasPermission) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full p-6 sm:p-8 rounded-3xl bg-slate-900/90 border border-rose-500/30 shadow-2xl space-y-6 text-center backdrop-blur">
-          <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
-            <ShieldAlert className="w-8 h-8" />
-          </div>
+      <PublicLayout activeNav="none" onLive={() => router.push('/scoreboard')}>
+        <main className={s.canvas}>
+          <div className={base.wrap}>
+            <div className={s.guardWrap}>
+              <div className={s.guardCard}>
+                <div className={s.guardHead}>
+                  <div className={s.guardIcon} data-tone="danger">
+                    <ShieldAlert />
+                  </div>
+                  <h2>{isEn ? 'Insufficient Permissions' : 'Quyền Hạn Không Đủ'}</h2>
+                </div>
 
-          <div className="space-y-2">
-            <h2 className="text-xl font-black text-white tracking-tight">
-              Quyền Hạn Không Đủ
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-400">
-              Tài khoản của bạn hiện là <span className="text-rose-400 font-bold uppercase">{user.role}</span>, không đủ quyền để truy cập trang này.
-            </p>
-          </div>
+                <p className={s.guardBody}>
+                  {isEn ? (
+                    <>
+                      Your current role is <strong>{user.role.toUpperCase()}</strong>, which does
+                      not have access to this section.
+                    </>
+                  ) : (
+                    <>
+                      Tài khoản của bạn hiện có vai trò <strong>{user.role.toUpperCase()}</strong>,
+                      chưa đủ quyền để truy cập trang này.
+                    </>
+                  )}
+                </p>
 
-          <div className="space-y-3 pt-2">
-            {process.env.NODE_ENV === 'development' && (
-              <button
-                onClick={() => loginWithRole('organizer')}
-                className="w-full py-3 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-95"
-              >
-                <Sparkles className="w-4 h-4" />
-                [Dev Only] Chuyển Sang Tài Khoản Ban Tổ Chức
-              </button>
-            )}
-
-            <Link
-              href="/"
-              className="w-full py-2.5 px-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Quay Lại Trang Chủ
-            </Link>
+                <div className={s.guardActions}>
+                  <Link href="/" className={s.outlineBtn}>
+                    <ArrowLeft />
+                    {isEn ? 'Back to Home' : 'Quay Lại Trang Chủ'}
+                  </Link>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        </main>
+      </PublicLayout>
     );
   }
 

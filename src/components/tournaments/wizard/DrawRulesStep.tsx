@@ -4,6 +4,7 @@ import React from 'react';
 import { Shield } from 'lucide-react';
 import { useLanguage } from '@/i18n';
 import { EventFormState } from './types';
+import s from './wizard.module.css';
 
 interface DrawRulesStepProps {
   events: EventFormState[];
@@ -15,91 +16,90 @@ export function DrawRulesStep({ events, updateEvent }: DrawRulesStepProps) {
   const cT = t.adminCreator;
 
   return (
-    <div className="space-y-6 bg-slate-900/50 border border-slate-800 p-6 md:p-8 rounded-2xl">
-      <h2 className="text-lg font-bold text-white flex items-center gap-2">
-        <Shield className="w-5 h-5 text-indigo-400" />
-        {cT.step4Title}: {cT.step4Desc}
-      </h2>
+    <section className={s.sheet}>
+      <div className={s.sheetHead}>
+        <h2>
+          <Shield />
+          <span>
+            {cT.step4Title}: {cT.step4Desc}
+          </span>
+        </h2>
+      </div>
 
-      <div className="space-y-6">
+      <div className={s.eventList}>
         {events.map((ev, index) => (
-          <div
-            key={ev.id}
-            className="p-5 bg-slate-950 border border-slate-800 rounded-xl space-y-4"
-          >
-            <span className="text-sm font-bold text-emerald-400 block border-b border-slate-800/80 pb-2">
-              #{index + 1}: {ev.name}
-            </span>
+          <div key={ev.id} className={s.eventCard}>
+            <div className={s.eventHead}>
+              <h3>
+                <span>
+                  #{index + 1}: {ev.name}
+                </span>
+              </h3>
+              <span className={s.eventMetaPill}>{ev.eventType}</span>
+            </div>
 
-            {/* Group to Knockout mapping if group_knockout */}
             {ev.format === 'group_knockout' && (
-              <div className="p-4 bg-slate-900/60 rounded-xl border border-slate-800 space-y-3">
-                <label className="text-xs font-bold text-amber-300 uppercase tracking-wider block">
-                  {t.draw.knockoutMappingLabel}
-                </label>
-                <select
-                  value={ev.knockoutMapping}
-                  onChange={(e) =>
-                    updateEvent(ev.id, { knockoutMapping: e.target.value as any })
-                  }
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none"
-                >
-                  <option value="cross_p1">{t.draw.mappingPattern1}</option>
-                  <option value="cross_p2">{t.draw.mappingPattern2}</option>
-                  <option value="cross_p3">{t.draw.mappingPattern3}</option>
-                  <option value="random">{t.draw.mappingRandom}</option>
-                </select>
-                <p className="text-[11px] text-slate-400">{t.draw.mappingNotice}</p>
+              <div className={s.subPanel}>
+                <div className={s.field}>
+                  <label htmlFor={`ko-map-${ev.id}`} className={s.label}>
+                    {t.draw.knockoutMappingLabel}
+                  </label>
+                  <select
+                    id={`ko-map-${ev.id}`}
+                    value={ev.knockoutMapping}
+                    onChange={(e) =>
+                      updateEvent(ev.id, {
+                        knockoutMapping: e.target.value as EventFormState['knockoutMapping'],
+                      })
+                    }
+                    className={s.select}
+                  >
+                    <option value="cross_p1">{t.draw.mappingPattern1}</option>
+                    <option value="cross_p2">{t.draw.mappingPattern2}</option>
+                    <option value="cross_p3">{t.draw.mappingPattern3}</option>
+                    <option value="random">{t.draw.mappingRandom}</option>
+                  </select>
+                  <span className={s.hint}>{t.draw.mappingNotice}</span>
+                </div>
               </div>
             )}
 
-            {/* Draw Principles Checkboxes */}
-            <div className="space-y-3 pt-2">
-              <label className="flex items-start gap-3 cursor-pointer">
+            <div>
+              <label className={s.checkRow}>
                 <input
                   type="checkbox"
                   checked={ev.separateClubsR1}
-                  onChange={(e) =>
-                    updateEvent(ev.id, { separateClubsR1: e.target.checked })
-                  }
-                  className="mt-0.5 rounded border-slate-700 text-emerald-500 focus:ring-emerald-500"
+                  onChange={(e) => updateEvent(ev.id, { separateClubsR1: e.target.checked })}
+                  className={s.checkbox}
                 />
-                <span className="text-xs text-slate-300 font-medium">
-                  {cT.separateClubsR1Label}
-                </span>
+                <span>{cT.separateClubsR1Label}</span>
               </label>
 
               {ev.format === 'group_knockout' && (
-                <label className="flex items-start gap-3 cursor-pointer">
+                <label className={s.checkRow}>
                   <input
                     type="checkbox"
                     checked={ev.separateClubsGroups}
-                    onChange={(e) =>
-                      updateEvent(ev.id, { separateClubsGroups: e.target.checked })
-                    }
-                    className="mt-0.5 rounded border-slate-700 text-emerald-500 focus:ring-emerald-500"
+                    onChange={(e) => updateEvent(ev.id, { separateClubsGroups: e.target.checked })}
+                    className={s.checkbox}
                   />
-                  <span className="text-xs text-slate-300 font-medium">
-                    {cT.separateClubsGroupsLabel}
-                  </span>
+                  <span>{cT.separateClubsGroupsLabel}</span>
                 </label>
               )}
 
-              <label className="flex items-start gap-3 cursor-pointer">
+              <label className={s.checkRow}>
                 <input
                   type="checkbox"
                   checked={ev.bwfSeeding}
                   onChange={(e) => updateEvent(ev.id, { bwfSeeding: e.target.checked })}
-                  className="mt-0.5 rounded border-slate-700 text-emerald-500 focus:ring-emerald-500"
+                  className={s.checkbox}
                 />
-                <span className="text-xs text-slate-300 font-medium">
-                  {cT.bwfSeedingLabel}
-                </span>
+                <span>{cT.bwfSeedingLabel}</span>
               </label>
             </div>
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

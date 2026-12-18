@@ -3,6 +3,7 @@
 import React from 'react';
 import { CheckCircle } from 'lucide-react';
 import { useLanguage } from '@/i18n';
+import s from './wizard.module.css';
 
 interface WizardProgressBarProps {
   currentStep: 1 | 2 | 3 | 4;
@@ -21,29 +22,30 @@ export function WizardProgressBar({ currentStep, setCurrentStep }: WizardProgres
   ];
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
-      {steps.map((item) => (
-        <button
-          key={item.step}
-          type="button"
-          onClick={() => setCurrentStep(item.step)}
-          className={`p-3.5 rounded-xl border text-left transition-all ${
-            currentStep === item.step
-              ? 'border-emerald-500 bg-emerald-950/30 text-emerald-300 shadow-lg shadow-emerald-950/50'
-              : currentStep > item.step
-              ? 'border-slate-700 bg-slate-900/50 text-slate-300'
-              : 'border-slate-800/80 bg-slate-900/20 text-slate-500'
-          }`}
-        >
-          <div className="text-xs font-bold uppercase tracking-wider mb-1 flex items-center justify-between">
-            <span>{item.title}</span>
-            {currentStep > item.step && (
-              <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
-            )}
-          </div>
-          <div className="text-[11px] leading-tight truncate">{item.desc}</div>
-        </button>
-      ))}
+    <div className={s.stepper} role="tablist" aria-label="Các bước tạo giải">
+      {steps.map((item) => {
+        const state =
+          currentStep === item.step ? 'active' : currentStep > item.step ? 'done' : 'pending';
+        return (
+          <button
+            key={item.step}
+            type="button"
+            role="tab"
+            aria-selected={currentStep === item.step}
+            data-state={state}
+            onClick={() => setCurrentStep(item.step)}
+            className={s.stepBtn}
+          >
+            <div className={s.stepTop}>
+              <span className={s.stepTitle}>{item.title}</span>
+              <span className={s.stepNum}>
+                {currentStep > item.step ? <CheckCircle size={15} /> : item.step}
+              </span>
+            </div>
+            <div className={s.stepDesc}>{item.desc}</div>
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -1,14 +1,15 @@
 'use client';
 
 import React from 'react';
-import {
-  Layers,
-  Plus,
-  Trash2,
-  Trophy,
-} from 'lucide-react';
+import { Layers, Plus, Trash2, Trophy } from 'lucide-react';
 import { useLanguage } from '@/i18n';
+import { isDoublesEvent } from '@/components/organizer/manualEntries';
+import {
+  getPresetsForEventType,
+  normalizePresetForEventType,
+} from '@/components/organizer/tieredPairing';
 import { EventFormState } from './types';
+import s from './wizard.module.css';
 
 interface EventsConfigStepProps {
   events: EventFormState[];
@@ -27,65 +28,71 @@ export function EventsConfigStep({
   const cT = t.adminCreator;
 
   return (
-    <div className="space-y-6 bg-slate-900/50 border border-slate-800 p-6 md:p-8 rounded-2xl">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-white flex items-center gap-2">
-          <Layers className="w-5 h-5 text-emerald-400" />
-          {cT.step2Title}: {cT.step2Desc}
+    <section className={s.sheet}>
+      <div className={s.sheetHead}>
+        <h2>
+          <Layers />
+          <span>
+            {cT.step2Title}: {cT.step2Desc}
+          </span>
         </h2>
-        <button
-          type="button"
-          onClick={addEvent}
-          className="px-3 py-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded-lg text-xs font-bold transition-colors flex items-center gap-1"
-        >
-          <Plus className="w-4 h-4" />
+        <button type="button" onClick={addEvent} className={s.addEventBtn}>
+          <Plus size={16} />
           {cT.addEventButton}
         </button>
       </div>
 
-      <div className="space-y-4">
+      <div className={s.eventList}>
         {events.map((ev, index) => (
-          <div
-            key={ev.id}
-            className="p-5 bg-slate-950 border border-slate-800 rounded-xl space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase text-emerald-400 tracking-wider">
-                Nội dung #{index + 1}
-              </span>
+          <div key={ev.id} className={s.eventCard}>
+            <div className={s.eventHead}>
+              <h3>Nội dung #{index + 1}</h3>
               {events.length > 1 && (
                 <button
                   type="button"
                   onClick={() => removeEvent(ev.id)}
-                  className="text-slate-500 hover:text-red-400 transition-colors p-1"
+                  className={s.removeBtn}
                   title="Xóa nội dung"
+                  aria-label={`Xóa nội dung #${index + 1}`}
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 size={17} />
                 </button>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+            <div className={s.grid4}>
+              <div className={s.field}>
+                <label htmlFor={`ev-name-${ev.id}`} className={s.label}>
                   {cT.eventNameLabel}
                 </label>
                 <input
+                  id={`ev-name-${ev.id}`}
                   type="text"
                   value={ev.name}
                   onChange={(e) => updateEvent(ev.id, { name: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                  className={s.input}
                 />
               </div>
 
-              <div>
-                <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+              <div className={s.field}>
+                <label htmlFor={`ev-type-${ev.id}`} className={s.label}>
                   {cT.eventTypeLabel}
                 </label>
                 <select
+                  id={`ev-type-${ev.id}`}
                   value={ev.eventType}
-                  onChange={(e) => updateEvent(ev.id, { eventType: e.target.value as any })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                  onChange={(e) => {
+                    const nextType = e.target.value as EventFormState['eventType'];
+                    const isDoubles = isDoublesEvent(nextType);
+                    updateEvent(ev.id, {
+                      eventType: nextType,
+                      pairingMode: isDoubles ? ev.pairingMode || 'fixed_pair' : 'fixed_pair',
+                      pairingPreset: isDoubles
+                        ? normalizePresetForEventType(nextType, ev.pairingPreset)
+                        : undefined,
+                    });
+                  }}
+                  className={s.select}
                 >
                   <option value="md">Đôi Nam (MD)</option>
                   <option value="ms">Đơn Nam (MS)</option>
@@ -95,14 +102,19 @@ export function EventsConfigStep({
                 </select>
               </div>
 
-              <div>
-                <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+              <div className={s.field}>
+                <label htmlFor={`ev-format-${ev.id}`} className={s.label}>
                   {cT.formatLabel}
                 </label>
                 <select
+                  id={`ev-format-${ev.id}`}
                   value={ev.format}
-                  onChange={(e) => updateEvent(ev.id, { format: e.target.value as any })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-emerald-400 font-semibold outline-none focus:border-emerald-500"
+                  onChange={(e) =>
+                    updateEvent(ev.id, {
+                      format: e.target.value as EventFormState['format'],
+                    })
+                  }
+                  className={s.select}
                 >
                   <option value="group_knockout">{cT.formatGroupKnockout}</option>
                   <option value="knockout">{cT.formatKnockout}</option>
@@ -110,11 +122,12 @@ export function EventsConfigStep({
                 </select>
               </div>
 
-              <div>
-                <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+              <div className={s.field}>
+                <label htmlFor={`ev-fee-${ev.id}`} className={s.label}>
                   {cT.entryFeeLabel}
                 </label>
                 <input
+                  id={`ev-fee-${ev.id}`}
                   type="number"
                   step={50000}
                   min={0}
@@ -122,24 +135,85 @@ export function EventsConfigStep({
                   onChange={(e) =>
                     updateEvent(ev.id, { entryFee: parseInt(e.target.value, 10) || 0 })
                   }
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-cyan-400 font-mono font-semibold outline-none focus:border-cyan-500"
+                  className={`${s.input} ${s.tabularInput}`}
                 />
               </div>
             </div>
 
+            {isDoublesEvent(ev.eventType) && (
+              <div className={s.subPanel}>
+                <div className={s.grid2}>
+                  <div className={s.field}>
+                    <label htmlFor={`ev-pair-mode-${ev.id}`} className={s.label}>
+                      Hình thức lập đôi
+                    </label>
+                    <select
+                      id={`ev-pair-mode-${ev.id}`}
+                      value={ev.pairingMode || 'fixed_pair'}
+                      onChange={(e) => {
+                        const nextMode = e.target.value as 'fixed_pair' | 'draw_tiered';
+                        updateEvent(ev.id, {
+                          pairingMode: nextMode,
+                          pairingPreset:
+                            nextMode === 'draw_tiered'
+                              ? normalizePresetForEventType(ev.eventType, ev.pairingPreset)
+                              : ev.pairingPreset,
+                        });
+                      }}
+                      className={s.select}
+                    >
+                      <option value="fixed_pair">Đăng ký theo đôi cố định (1 đơn = 1 cặp)</option>
+                      <option value="draw_tiered">
+                        Chia trình – Bốc thăm ghép cặp (Đăng ký cá nhân)
+                      </option>
+                    </select>
+                    <span className={s.hint}>
+                      {ev.pairingMode === 'draw_tiered'
+                        ? 'Mỗi VĐV tự đăng ký lẻ và đóng lệ phí cá nhân; BTC chia giỏ A/B/C/D rồi bốc thăm ghép đôi.'
+                        : 'Một VĐV đại diện đăng ký sẵn đồng đội và thanh toán cho cả đôi.'}
+                    </span>
+                  </div>
+
+                  {ev.pairingMode === 'draw_tiered' && (
+                    <div className={s.field}>
+                      <label htmlFor={`ev-pair-preset-${ev.id}`} className={s.label}>
+                        Quy tắc chia bậc ghép cặp
+                      </label>
+                      <select
+                        id={`ev-pair-preset-${ev.id}`}
+                        value={normalizePresetForEventType(ev.eventType, ev.pairingPreset)}
+                        onChange={(e) => updateEvent(ev.id, { pairingPreset: e.target.value })}
+                        className={s.select}
+                      >
+                        {getPresetsForEventType(ev.eventType).map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.nameVi}
+                          </option>
+                        ))}
+                      </select>
+                      <span className={s.hint}>
+                        BTC có thể chuyển bậc VĐV và hoán đổi cặp trước khi chốt sang bốc thăm bảng.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {ev.format === 'group_knockout' && (
-              <div className="p-3.5 bg-slate-900/60 border border-slate-800 rounded-xl space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+              <div className={s.subPanel}>
+                <div className={s.grid2}>
+                  <div className={s.field}>
+                    <label htmlFor={`ev-groups-${ev.id}`} className={s.label}>
                       {cT.groupCountLabel}
                     </label>
                     <select
+                      id={`ev-groups-${ev.id}`}
                       value={ev.groupCount}
                       onChange={(e) =>
                         updateEvent(ev.id, { groupCount: parseInt(e.target.value, 10) })
                       }
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                      className={s.select}
                     >
                       <option value={2}>2 Bảng (A, B)</option>
                       <option value={3}>3 Bảng (A, B, C)</option>
@@ -151,36 +225,39 @@ export function EventsConfigStep({
                     </select>
                   </div>
 
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                  <div className={s.field}>
+                    <label htmlFor={`ev-adv-${ev.id}`} className={s.label}>
                       {cT.advancingCountLabel}
                     </label>
                     <select
+                      id={`ev-adv-${ev.id}`}
                       value={ev.advancingPerGroup}
                       onChange={(e) =>
                         updateEvent(ev.id, {
                           advancingPerGroup: parseInt(e.target.value, 10),
                         })
                       }
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                      className={s.select}
                     >
-                      <option value={2}>2 Đội (Nhất & Nhì bảng)</option>
+                      <option value={2}>2 Đội (Nhất &amp; Nhì bảng)</option>
                       <option value={1}>1 Đội (Chỉ Nhất bảng)</option>
                     </select>
                   </div>
                 </div>
 
-                {/* Specialized rule for odd or non-power-of-2 groups */}
-                <div>
-                  <label className="text-[11px] font-semibold text-amber-300 block mb-1">
+                <div className={s.field}>
+                  <label htmlFor={`ev-rule-${ev.id}`} className={s.label}>
                     {cT.advancementRuleLabel}
                   </label>
                   <select
+                    id={`ev-rule-${ev.id}`}
                     value={ev.advancementRule || 'best_runner_ups'}
                     onChange={(e) =>
-                      updateEvent(ev.id, { advancementRule: e.target.value as any })
+                      updateEvent(ev.id, {
+                        advancementRule: e.target.value as EventFormState['advancementRule'],
+                      })
                     }
-                    className="w-full bg-slate-950 border border-amber-500/40 rounded-lg px-3 py-2 text-xs text-amber-200 outline-none focus:border-amber-400"
+                    className={s.select}
                   >
                     <option value="best_runner_ups">{cT.ruleBestRunnerUps}</option>
                     <option value="all_top_two">{cT.ruleAllTopTwo}</option>
@@ -190,72 +267,77 @@ export function EventsConfigStep({
               </div>
             )}
 
-            {/* Thiết lập giải thưởng riêng cho nội dung này */}
-            <div className="pt-3 border-t border-slate-800/80 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={ev.hasCustomPrizes || false}
-                    onChange={(e) =>
-                      updateEvent(ev.id, { hasCustomPrizes: e.target.checked })
-                    }
-                    className="w-4 h-4 rounded border-slate-700 text-amber-500 focus:ring-amber-500 bg-slate-900"
-                  />
-                  <span className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
-                    <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                    Cơ cấu giải thưởng riêng cho nội dung này
-                  </span>
-                </label>
-                <span className="text-[11px] text-slate-500">
-                  {ev.hasCustomPrizes ? 'Đang dùng cơ cấu riêng' : 'Kế thừa giải thưởng chung'}
-                </span>
-              </div>
-
-              {ev.hasCustomPrizes && (
-                <div className="p-3.5 bg-amber-500/5 border border-amber-500/20 rounded-xl grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-[11px] font-medium text-amber-400 block mb-1">
-                      🥇 Giải Nhất
-                    </label>
-                    <input
-                      type="text"
-                      value={ev.prizeFirst || ''}
-                      onChange={(e) => updateEvent(ev.id, { prizeFirst: e.target.value })}
-                      placeholder="VD: Cúp + 5.000.000 VNĐ"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-amber-400"
+            <div className={s.checkToggleRow}>
+              <label className={s.checkRow}>
+                <input
+                  type="checkbox"
+                  checked={ev.hasCustomPrizes || false}
+                  onChange={(e) => updateEvent(ev.id, { hasCustomPrizes: e.target.checked })}
+                  className={s.checkbox}
+                />
+                <span>Cơ cấu giải thưởng riêng cho nội dung này</span>
+              </label>
+              <span className={s.inheritState}>
+                {ev.hasCustomPrizes ? (
+                  <>
+                    <Trophy
+                      size={13}
+                      style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }}
                     />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-medium text-slate-300 block mb-1">
-                      🥈 Giải Nhì
-                    </label>
-                    <input
-                      type="text"
-                      value={ev.prizeSecond || ''}
-                      onChange={(e) => updateEvent(ev.id, { prizeSecond: e.target.value })}
-                      placeholder="VD: HCB + 3.000.000 VNĐ"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-slate-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-medium text-amber-600 block mb-1">
-                      🥉 Đồng Giải Ba
-                    </label>
-                    <input
-                      type="text"
-                      value={ev.prizeThird || ''}
-                      onChange={(e) => updateEvent(ev.id, { prizeThird: e.target.value })}
-                      placeholder="VD: HCĐ + 1.500.000 VNĐ"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-amber-600"
-                    />
-                  </div>
-                </div>
-              )}
+                    Đang dùng cơ cấu riêng
+                  </>
+                ) : (
+                  'Kế thừa giải thưởng chung'
+                )}
+              </span>
             </div>
+
+            {ev.hasCustomPrizes && (
+              <div className={`${s.prizeBox} ${s.grid3}`}>
+                <div className={s.field}>
+                  <label htmlFor={`ev-p1-${ev.id}`} className={s.label}>
+                    Giải Nhất
+                  </label>
+                  <input
+                    id={`ev-p1-${ev.id}`}
+                    type="text"
+                    value={ev.prizeFirst || ''}
+                    onChange={(e) => updateEvent(ev.id, { prizeFirst: e.target.value })}
+                    placeholder="VD: Cúp + 5.000.000 VNĐ"
+                    className={s.input}
+                  />
+                </div>
+                <div className={s.field}>
+                  <label htmlFor={`ev-p2-${ev.id}`} className={s.label}>
+                    Giải Nhì
+                  </label>
+                  <input
+                    id={`ev-p2-${ev.id}`}
+                    type="text"
+                    value={ev.prizeSecond || ''}
+                    onChange={(e) => updateEvent(ev.id, { prizeSecond: e.target.value })}
+                    placeholder="VD: HCB + 3.000.000 VNĐ"
+                    className={s.input}
+                  />
+                </div>
+                <div className={s.field}>
+                  <label htmlFor={`ev-p3-${ev.id}`} className={s.label}>
+                    Đồng Giải Ba
+                  </label>
+                  <input
+                    id={`ev-p3-${ev.id}`}
+                    type="text"
+                    value={ev.prizeThird || ''}
+                    onChange={(e) => updateEvent(ev.id, { prizeThird: e.target.value })}
+                    placeholder="VD: HCĐ + 1.500.000 VNĐ"
+                    className={s.input}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

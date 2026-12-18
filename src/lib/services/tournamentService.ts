@@ -1,5 +1,38 @@
 import { createClient } from '@/lib/supabase/client';
-import { MOCK_TOURNAMENTS, MockTournament, TournamentBankAccount, EventPrizeItem } from '@/data/mockTournaments';
+import { normalizePresetForEventType } from '@/components/organizer/tieredPairing';
+import {
+  MOCK_TOURNAMENTS,
+  MockTournament,
+  TournamentBankAccount,
+  EventPrizeItem,
+} from '@/data/mockTournaments';
+
+const organizerProfileIdCache = new Map<string, string | null>();
+
+export async function getOrganizerProfileIdForUser(userId?: string | null): Promise<string | null> {
+  if (!userId || !isSupabaseConfigured() || userId.startsWith('user-')) {
+    return null;
+  }
+  if (organizerProfileIdCache.has(userId)) {
+    return organizerProfileIdCache.get(userId) ?? null;
+  }
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('organizers')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) {
+      return null;
+    }
+    const id = data?.id ?? null;
+    organizerProfileIdCache.set(userId, id);
+    return id;
+  } catch {
+    return null;
+  }
+}
 
 export function isSupabaseConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -9,6 +42,7 @@ export function isSupabaseConfigured(): boolean {
 
 export interface TournamentFilter {
   status?: 'all' | 'live' | 'upcoming' | 'completed';
+  publicOnly?: boolean;
 }
 
 const CUSTOM_TOURNAMENTS_KEY = 'badminton_custom_tournaments';
@@ -44,7 +78,9 @@ export function getCustomTournaments(): MockTournament[] {
 export function saveCustomTournament(tournament: MockTournament): void {
   inMemoryCustomTournaments = [
     tournament,
-    ...inMemoryCustomTournaments.filter((t) => t.id !== tournament.id && t.slug !== tournament.slug),
+    ...inMemoryCustomTournaments.filter(
+      (t) => t.id !== tournament.id && t.slug !== tournament.slug
+    ),
   ];
   if (typeof window !== 'undefined') {
     try {
@@ -83,7 +119,9 @@ export function deleteCustomTournament(idOrSlug: string): void {
  */
 export async function getTournaments(filter?: TournamentFilter): Promise<MockTournament[]> {
   const custom = getCustomTournaments();
-  const allTournaments = [...custom, ...MOCK_TOURNAMENTS];
+  const allTournaments = filter?.publicOnly
+    ? custom.filter((tour) => !isSupabaseConfigured() || tour.id.startsWith('tour-'))
+    : [...custom, ...MOCK_TOURNAMENTS];
 
   if (!isSupabaseConfigured()) {
     return filterTournamentsList(allTournaments, filter?.status);
@@ -92,6 +130,9 @@ export async function getTournaments(filter?: TournamentFilter): Promise<MockTou
   try {
     const supabase = createClient();
     let query = supabase.from('tournaments').select('*');
+    if (filter?.publicOnly) {
+      query = query.eq('is_public', true).eq('sport_type', 'badminton').neq('status', 'draft');
+    }
 
     if (filter?.status === 'live') {
       query = query.eq('status', 'in_progress');
@@ -102,6 +143,7 @@ export async function getTournaments(filter?: TournamentFilter): Promise<MockTou
     }
 
     const { data, error } = await query;
+    if (error && filter?.publicOnly) throw error;
     if (error || !data || data.length === 0) {
       return filterTournamentsList(allTournaments, filter?.status);
     }
@@ -117,6 +159,7 @@ export async function getTournaments(filter?: TournamentFilter): Promise<MockTou
 
       return {
         id: String(row.id || ''),
+        bannerUrl: typeof row.banner_url === 'string' ? row.banner_url : undefined,
         slug: String(row.slug || ''),
         nameVi: name,
         nameEn: name,
@@ -125,12 +168,15 @@ export async function getTournaments(filter?: TournamentFilter): Promise<MockTou
         organizerId: String(row.organizer_id || ''),
         status: String(row.status || 'draft') as MockTournament['status'],
         startDate: String(row.start_date || ''),
+        registrationDeadline: row.registration_deadline
+          ? String(row.registration_deadline)
+          : undefined,
         endDate: String(row.end_date || row.start_date || ''),
         venueVi: venue,
         venueEn: venue,
         addressVi: address,
         addressEn: address,
-        totalPrizePool: Number(row.entry_fee || 0),
+        totalPrizePool: Number(rulesConfig.total_prize_pool || 0),
         descriptionVi: description,
         descriptionEn: description,
         regulationsVi: [],
@@ -150,6 +196,7 @@ export async function getTournaments(filter?: TournamentFilter): Promise<MockTou
 
     return filterTournamentsList(mergedTournaments, filter?.status);
   } catch (err) {
+    if (filter?.publicOnly && !allTournaments.length) throw err;
     console.warn('getTournaments: Supabase query failed, using local data:', err);
     return filterTournamentsList(allTournaments, filter?.status);
   }
@@ -158,13 +205,18 @@ export async function getTournaments(filter?: TournamentFilter): Promise<MockTou
 /**
  * Lấy chi tiết giải đấu theo slug URL
  */
-export async function getTournamentBySlug(slug: string): Promise<MockTournament | undefined> {
+export async function getTournamentBySlug(
+  slug: string,
+  options?: { publicOnly?: boolean }
+): Promise<MockTournament | undefined> {
   const custom = getCustomTournaments();
   const foundCustom = custom.find((t) => t.slug === slug);
-  if (foundCustom) return foundCustom;
+  const publicOnly = options?.publicOnly && isSupabaseConfigured();
+  if (foundCustom && (!isSupabaseConfigured() || foundCustom.id.startsWith('tour-')))
+    return foundCustom;
 
   const foundMock = MOCK_TOURNAMENTS.find((t) => t.slug === slug);
-  if (foundMock) return foundMock;
+  if (foundMock && !publicOnly) return foundMock;
 
   if (!isSupabaseConfigured()) {
     return undefined;
@@ -177,17 +229,25 @@ export async function getTournamentBySlug(slug: string): Promise<MockTournament 
       .eq('slug', slug)
       .single();
 
-    if (error || !data) {
+    if (
+      error ||
+      !data ||
+      (publicOnly &&
+        (!data.is_public || data.status === 'draft' || data.sport_type !== 'badminton'))
+    ) {
       return undefined;
     }
 
     return {
       id: data.id,
       slug: data.slug,
+      bannerUrl: data.banner_url,
+      organizerId: data.organizer_id,
+      registrationDeadline: data.registration_deadline,
       nameVi: data.name,
       nameEn: data.name,
-      organizerVi: data.rules_config?.organizer_name || 'Liên Đoàn Cầu Lông',
-      organizerEn: data.rules_config?.organizer_name || 'Badminton Federation',
+      organizerVi: data.rules_config?.organizer_name || 'Ban tổ chức',
+      organizerEn: data.rules_config?.organizer_name || 'Organizing committee',
       status: data.status as any,
       startDate: data.start_date,
       endDate: data.end_date,
@@ -198,24 +258,12 @@ export async function getTournamentBySlug(slug: string): Promise<MockTournament 
       courtsCount: data.rules_config?.courts_count || 4,
       contactPhone: data.rules_config?.contact_phone || '',
       contactEmail: data.rules_config?.contact_email || '',
-      totalPrizePool: typeof data.entry_fee === 'number' ? Number(data.entry_fee) : 0,
+      totalPrizePool: Number(data.rules_config?.total_prize_pool || 0),
       descriptionVi: data.description || '',
       descriptionEn: data.description || '',
-      regulationsVi: [
-        'Áp dụng luật thi đấu cầu lông hiện hành của BWF và Liên đoàn Cầu lông.',
-        'Vận động viên có mặt trước giờ thi đấu 30 phút để điểm danh và khởi động.',
-        'Trang phục và giày thi đấu đúng chuẩn thể thao chuyên dụng.',
-      ],
-      regulationsEn: [
-        'Matches played under current BWF regulations.',
-        'Athletes must arrive 30 minutes before match time for check-in.',
-        'Proper sports attire and non-marking badminton shoes required.',
-      ],
-      prizeStructure: data.rules_config?.prize_structure || [
-        { titleVi: 'Giải Nhất', titleEn: 'Champion', rewardVi: 'Cúp + Huy chương Vàng', rewardEn: 'Trophy + Gold Medal' },
-        { titleVi: 'Giải Nhì', titleEn: 'Runner-up', rewardVi: 'Huy chương Bạc', rewardEn: 'Silver Medal' },
-        { titleVi: 'Đồng Giải Ba', titleEn: 'Third Place', rewardVi: 'Huy chương Đồng', rewardEn: 'Bronze Medal' },
-      ],
+      regulationsVi: data.rules_config?.regulations_vi ?? [],
+      regulationsEn: data.rules_config?.regulations_en ?? [],
+      prizeStructure: data.rules_config?.prize_structure ?? [],
       events: (data.tournament_events || []).map((ev: any) => ({
         id: ev.id,
         nameVi: ev.name,
@@ -223,8 +271,11 @@ export async function getTournamentBySlug(slug: string): Promise<MockTournament 
         eventType: ev.event_type,
         maxEntries: ev.max_entries || 16,
         currentEntries: 0,
-        entryFee: Number(ev.registration_fee || data.entry_fee || 500000),
+        entryFee: Number(ev.registration_fee ?? data.entry_fee ?? 500000),
         format: ev.format === 'group' ? 'round_robin' : ev.format,
+        pairingMode: ev.stage_configs?.pairing_mode || 'fixed_pair',
+        pairingPreset: ev.stage_configs?.pairing_preset,
+        avoidSameClub: Boolean(ev.stage_configs?.avoid_same_club),
         groupCount: ev.stage_configs?.group_count,
         advancingPerGroup: ev.stage_configs?.advancing_per_group,
         advancementRule: ev.stage_configs?.advancement_rule,
@@ -232,6 +283,9 @@ export async function getTournamentBySlug(slug: string): Promise<MockTournament 
         stageConfigs: {
           group: ev.stage_configs?.group_scoring,
           knockout: ev.stage_configs?.knockout_scoring,
+          pairing_mode: ev.stage_configs?.pairing_mode,
+          pairing_preset: ev.stage_configs?.pairing_preset,
+          avoid_same_club: ev.stage_configs?.avoid_same_club,
         },
         drawRules: ev.stage_configs?.draw_rules,
         prizeStructure: ev.stage_configs?.prize_structure || ev.prizeStructure,
@@ -260,6 +314,9 @@ export interface CreateTournamentEventInput {
   name: string;
   eventType: 'ms' | 'ws' | 'md' | 'wd' | 'xd';
   format: 'knockout' | 'group_knockout' | 'round_robin';
+  pairingMode?: 'fixed_pair' | 'draw_tiered';
+  pairingPreset?: string;
+  avoidSameClub?: boolean;
   groupCount?: number;
   advancingPerGroup?: number;
   advancementRule?: string;
@@ -350,13 +407,29 @@ export async function createTournamentWithEvents(
       'Athletes must arrive 30 minutes before match time for check-in.',
       'Proper sports attire and non-marking badminton shoes required.',
     ],
-    prizeStructure: input.prizeStructure && input.prizeStructure.length > 0
-      ? input.prizeStructure
-      : [
-          { titleVi: 'Giải Nhất', titleEn: 'Champion', rewardVi: 'Cúp + Huy chương Vàng', rewardEn: 'Trophy + Gold Medal' },
-          { titleVi: 'Giải Nhì', titleEn: 'Runner-up', rewardVi: 'Huy chương Bạc', rewardEn: 'Silver Medal' },
-          { titleVi: 'Đồng Giải Ba', titleEn: 'Third Place', rewardVi: 'Huy chương Đồng', rewardEn: 'Bronze Medal' },
-        ],
+    prizeStructure:
+      input.prizeStructure && input.prizeStructure.length > 0
+        ? input.prizeStructure
+        : [
+            {
+              titleVi: 'Giải Nhất',
+              titleEn: 'Champion',
+              rewardVi: 'Cúp + Huy chương Vàng',
+              rewardEn: 'Trophy + Gold Medal',
+            },
+            {
+              titleVi: 'Giải Nhì',
+              titleEn: 'Runner-up',
+              rewardVi: 'Huy chương Bạc',
+              rewardEn: 'Silver Medal',
+            },
+            {
+              titleVi: 'Đồng Giải Ba',
+              titleEn: 'Third Place',
+              rewardVi: 'Huy chương Đồng',
+              rewardEn: 'Bronze Medal',
+            },
+          ],
     events: input.events.map((ev, idx) => ({
       id: `evt-${fallbackId}-${idx + 1}`,
       nameVi: ev.name,
@@ -364,8 +437,10 @@ export async function createTournamentWithEvents(
       eventType: ev.eventType,
       maxEntries: ev.maxEntries || 16,
       currentEntries: 0,
-      entryFee: ev.entryFee || 500000,
+      entryFee: ev.entryFee ?? 500000,
       format: ev.format,
+      pairingMode: ev.pairingMode,
+      pairingPreset: ev.pairingPreset,
       groupCount: ev.groupCount,
       advancingPerGroup: ev.advancingPerGroup,
       advancementRule: ev.advancementRule,
@@ -377,10 +452,8 @@ export async function createTournamentWithEvents(
     bankAccount: input.bankAccount,
   };
 
-  // Lưu ngay vào custom tournaments để xem được trên toàn bộ Web (Trang chủ, Chi tiết, Đăng ký)
-  saveCustomTournament(newTournament);
-
   if (!isSupabaseConfigured()) {
+    saveCustomTournament(newTournament);
     return {
       success: true,
       tournamentId: fallbackId,
@@ -393,22 +466,32 @@ export async function createTournamentWithEvents(
   try {
     const supabase = createClient();
 
-    // 1. Tạo giải đấu (khớp chính xác 100% schema bảng tournaments)
+    const { data: organizer } = await supabase
+      .from('organizers')
+      .select('id')
+      .eq('user_id', input.organizerId ?? '')
+      .maybeSingle();
     const { data: tourData, error: tourError } = await (supabase.from('tournaments') as any)
       .insert({
         name: input.name,
         slug,
+        organizer_id: organizer?.id,
         sport_type: 'badminton',
         venue: input.venue,
         address: input.venue || 'Việt Nam',
         start_date: input.startDate,
         end_date: input.endDate,
-        entry_fee: input.events[0]?.entryFee || 500000,
+        registration_deadline: input.startDate + 'T23:59:59.999+07:00',
+        entry_fee: input.events[0]?.entryFee ?? 500000,
         status: 'registration_open',
         description: input.description,
         rules_config: {
           organizer_name: input.organizer || 'Ban Tổ Chức Giải',
           bank_account: input.bankAccount,
+          contact_phone: input.contactPhone,
+          contact_email: input.contactEmail,
+          total_prize_pool: input.totalPrizePool,
+          prize_structure: input.prizeStructure,
           courts_count: input.courtsCount || 4,
         },
       })
@@ -417,22 +500,14 @@ export async function createTournamentWithEvents(
 
     if (tourError || !tourData) {
       console.warn('Supabase tournament insert failed:', tourError?.message);
-      // Still save locally as fallback, but indicate DB sync failed
-      return {
-        success: true,
-        tournamentId: fallbackId,
-        slug,
-        eventsCreated: input.events.length,
-        message: `Đã tạo giải "${input.name}" (Offline Mode - chưa đồng bộ DB)`,
-      };
+      throw new Error('Không lưu được giải. Kiểm tra tài khoản BTC.');
     }
 
     const tournamentId = tourData.id;
 
     // Cập nhật id của newTournament sang ID thật của Supabase
     newTournament.id = tournamentId;
-    saveCustomTournament(newTournament);
-
+    newTournament.organizerId = organizer?.id ?? newTournament.organizerId;
     // 2. Tạo các nội dung thi đấu (khớp chính xác 100% schema bảng tournament_events)
     const eventPayloads = input.events.map((ev) => ({
       tournament_id: tournamentId,
@@ -440,7 +515,7 @@ export async function createTournamentWithEvents(
       event_type: ev.eventType,
       format: ev.format === 'round_robin' ? 'group' : ev.format,
       max_entries: ev.maxEntries || 16,
-      registration_fee: ev.entryFee || 500000,
+      registration_fee: ev.entryFee ?? 500000,
       stage_configs: {
         group_count: ev.groupCount || 2,
         advancing_per_group: ev.advancingPerGroup || 2,
@@ -450,12 +525,28 @@ export async function createTournamentWithEvents(
         knockout_scoring: ev.stageConfigs?.knockout,
         draw_rules: ev.drawRules,
         prize_structure: ev.prizeStructure,
+        pairing_mode:
+          ev.eventType === 'md' || ev.eventType === 'wd' || ev.eventType === 'xd'
+            ? ev.pairingMode || 'fixed_pair'
+            : 'fixed_pair',
+        pairing_preset:
+          ev.pairingMode === 'draw_tiered'
+            ? normalizePresetForEventType(ev.eventType, ev.pairingPreset)
+            : undefined,
       },
     }));
 
-    const { error: eventError } = await (supabase.from('tournament_events') as any).insert(eventPayloads);
+    const { error: eventError } = await (supabase.from('tournament_events') as any).insert(
+      eventPayloads
+    );
     if (eventError) {
-      console.warn('Supabase events insert note:', eventError?.message);
+      return {
+        success: false,
+        tournamentId,
+        slug,
+        eventsCreated: 0,
+        message: 'Đã tạo giải nhưng chưa lưu được nội dung thi đấu. Vui lòng chỉnh sửa giải.',
+      };
     }
 
     return {
@@ -467,11 +558,11 @@ export async function createTournamentWithEvents(
     };
   } catch {
     return {
-      success: true,
-      tournamentId: fallbackId,
+      success: false,
+      tournamentId: '',
       slug,
-      eventsCreated: input.events.length,
-      message: `Đã tạo giải "${input.name}" với ${input.events.length} nội dung thành công!`,
+      eventsCreated: 0,
+      message: 'Chưa lưu được giải. Kiểm tra quyền BTC và kết nối.',
     };
   }
 }
@@ -494,6 +585,8 @@ export async function updateTournamentWithEvents(
     nameEn: input.name,
     organizerVi: input.organizer || existing?.organizerVi || 'Ban Tổ Chức Giải',
     organizerEn: input.organizer || existing?.organizerEn || 'Organizing Committee',
+    organizerId: existing?.organizerId ?? input.organizerId,
+    bannerUrl: existing?.bannerUrl,
     status: existing?.status || 'registration_open',
     startDate: input.startDate,
     endDate: input.endDate,
@@ -505,7 +598,10 @@ export async function updateTournamentWithEvents(
     courtsCount: input.courtsCount || existing?.courtsCount || 4,
     contactPhone: input.contactPhone || existing?.contactPhone || '',
     contactEmail: input.contactEmail || existing?.contactEmail || '',
-    totalPrizePool: typeof input.totalPrizePool === 'number' ? input.totalPrizePool : (existing?.totalPrizePool || 0),
+    totalPrizePool:
+      typeof input.totalPrizePool === 'number'
+        ? input.totalPrizePool
+        : existing?.totalPrizePool || 0,
     descriptionVi: input.description || existing?.descriptionVi || '',
     descriptionEn: input.description || existing?.descriptionEn || '',
     regulationsVi: existing?.regulationsVi || [
@@ -518,13 +614,29 @@ export async function updateTournamentWithEvents(
       'Athletes must arrive 30 minutes before match time for check-in.',
       'Proper sports attire and non-marking badminton shoes required.',
     ],
-    prizeStructure: input.prizeStructure && input.prizeStructure.length > 0
-      ? input.prizeStructure
-      : (existing?.prizeStructure || [
-          { titleVi: 'Giải Nhất', titleEn: 'Champion', rewardVi: 'Cúp + Huy chương Vàng', rewardEn: 'Trophy + Gold Medal' },
-          { titleVi: 'Giải Nhì', titleEn: 'Runner-up', rewardVi: 'Huy chương Bạc', rewardEn: 'Silver Medal' },
-          { titleVi: 'Đồng Giải Ba', titleEn: 'Third Place', rewardVi: 'Huy chương Đồng', rewardEn: 'Bronze Medal' },
-        ]),
+    prizeStructure:
+      input.prizeStructure && input.prizeStructure.length > 0
+        ? input.prizeStructure
+        : existing?.prizeStructure || [
+            {
+              titleVi: 'Giải Nhất',
+              titleEn: 'Champion',
+              rewardVi: 'Cúp + Huy chương Vàng',
+              rewardEn: 'Trophy + Gold Medal',
+            },
+            {
+              titleVi: 'Giải Nhì',
+              titleEn: 'Runner-up',
+              rewardVi: 'Huy chương Bạc',
+              rewardEn: 'Silver Medal',
+            },
+            {
+              titleVi: 'Đồng Giải Ba',
+              titleEn: 'Third Place',
+              rewardVi: 'Huy chương Đồng',
+              rewardEn: 'Bronze Medal',
+            },
+          ],
     events: input.events.map((ev, idx) => ({
       id: existing?.events[idx]?.id || `evt-${targetId}-${idx + 1}`,
       nameVi: ev.name,
@@ -532,8 +644,10 @@ export async function updateTournamentWithEvents(
       eventType: ev.eventType,
       maxEntries: ev.maxEntries || 16,
       currentEntries: existing?.events[idx]?.currentEntries || 0,
-      entryFee: ev.entryFee || 500000,
+      entryFee: ev.entryFee ?? 500000,
       format: ev.format,
+      pairingMode: ev.pairingMode,
+      pairingPreset: ev.pairingPreset,
       groupCount: ev.groupCount,
       advancingPerGroup: ev.advancingPerGroup,
       advancementRule: ev.advancementRule,
@@ -547,12 +661,13 @@ export async function updateTournamentWithEvents(
     podium: existing?.podium,
   };
 
-  saveCustomTournament(updatedTournament);
+  if (!isSupabaseConfigured() || targetId.startsWith('tour-'))
+    saveCustomTournament(updatedTournament);
 
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && !targetId.startsWith('tour-')) {
     try {
       const supabase = createClient();
-      await (supabase.from('tournaments') as any)
+      const { error: updateError, data: updated } = await (supabase.from('tournaments') as any)
         .update({
           name: input.name,
           venue: input.venue,
@@ -560,7 +675,7 @@ export async function updateTournamentWithEvents(
           start_date: input.startDate,
           end_date: input.endDate,
           description: input.description,
-          entry_fee: input.totalPrizePool || 0,
+          entry_fee: input.events[0]?.entryFee ?? 0,
           rules_config: {
             organizer_name: input.organizer || 'Ban Tổ Chức Giải',
             bank_account: input.bankAccount,
@@ -568,9 +683,13 @@ export async function updateTournamentWithEvents(
             contact_phone: input.contactPhone,
             contact_email: input.contactEmail,
             prize_structure: input.prizeStructure,
+            total_prize_pool: input.totalPrizePool,
           },
         })
-        .eq('slug', targetSlug);
+        .eq('slug', targetSlug)
+        .select('id')
+        .single();
+      if (updateError || !updated) throw updateError || Error('UPDATE_FAILED');
 
       const { data: tourData } = await (supabase.from('tournaments') as any)
         .select('id')
@@ -579,35 +698,61 @@ export async function updateTournamentWithEvents(
 
       if (tourData?.id) {
         // Build event payloads
-        const eventPayloads = input.events.map((ev) => ({
-          tournament_id: tourData.id,
-          name: ev.name,
-          event_type: ev.eventType,
-          format: ev.format === 'round_robin' ? 'group' : ev.format,
-          max_entries: ev.maxEntries || 16,
-          registration_fee: ev.entryFee || 500000,
-          stage_configs: {
-            group_count: ev.groupCount || 2,
-            advancing_per_group: ev.advancingPerGroup || 2,
-            advancement_rule: ev.advancementRule || 'best_runner_ups',
-            knockout_mapping: ev.knockoutMapping || 'cross_p1',
-            group_scoring: ev.stageConfigs?.group,
-            knockout_scoring: ev.stageConfigs?.knockout,
-            draw_rules: ev.drawRules,
-            prize_structure: ev.prizeStructure,
-          },
-        }));
+        const eventPayloads = input.events.map((ev, idx) => {
+          const existingEv = existing?.events[idx];
+          const isDoublesType =
+            ev.eventType === 'md' || ev.eventType === 'wd' || ev.eventType === 'xd';
+          const pairingMode = isDoublesType
+            ? ev.pairingMode || existingEv?.pairingMode || 'fixed_pair'
+            : 'fixed_pair';
+          const pairingPreset =
+            pairingMode === 'draw_tiered'
+              ? normalizePresetForEventType(
+                  ev.eventType,
+                  ev.pairingPreset || existingEv?.pairingPreset
+                )
+              : undefined;
+          return {
+            tournament_id: tourData.id,
+            name: ev.name,
+            event_type: ev.eventType,
+            format: ev.format === 'round_robin' ? 'group' : ev.format,
+            max_entries: ev.maxEntries || 16,
+            registration_fee: ev.entryFee ?? 500000,
+            stage_configs: {
+              group_count: ev.groupCount || 2,
+              advancing_per_group: ev.advancingPerGroup || 2,
+              advancement_rule: ev.advancementRule || 'best_runner_ups',
+              knockout_mapping: ev.knockoutMapping || 'cross_p1',
+              group_scoring: ev.stageConfigs?.group,
+              knockout_scoring: ev.stageConfigs?.knockout,
+              draw_rules: ev.drawRules,
+              prize_structure: ev.prizeStructure,
+              pairing_mode: pairingMode,
+              pairing_preset: pairingPreset,
+              avoid_same_club: existingEv?.avoidSameClub ?? false,
+            },
+          };
+        });
 
         // Upsert: use onConflict to update existing events instead of delete-all
-        const { error: upsertError } = await (supabase.from('tournament_events') as any)
-          .upsert(eventPayloads, { onConflict: 'tournament_id,name' });
+        const { error: upsertError } = await (supabase.from('tournament_events') as any).upsert(
+          eventPayloads,
+          { onConflict: 'tournament_id,event_type,name' }
+        );
 
         if (upsertError) {
-          console.warn('updateTournamentWithEvents: event upsert failed:', upsertError.message);
+          throw upsertError;
         }
       }
     } catch (err) {
-      console.warn('updateTournamentWithEvents: Supabase update failed:', err);
+      return {
+        success: false,
+        tournamentId: targetId,
+        slug: targetSlug,
+        eventsCreated: 0,
+        message: 'Không thể cập nhật giải. Kiểm tra thông tin và quyền quản lý.',
+      };
     }
   }
 

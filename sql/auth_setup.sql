@@ -42,10 +42,9 @@ CREATE POLICY "Organizers manage court pins" ON court_pins FOR ALL
     )
   );
 
--- Trọng tài / Public có thể đọc để xác thực (chỉ qua RPC bảo mật bên dưới)
+-- PIN hashes must never be readable through PostgREST. Verification is performed
+-- only inside the SECURITY DEFINER RPC below.
 DROP POLICY IF EXISTS "Public can verify pins through RPC" ON court_pins;
-CREATE POLICY "Public can verify pins through RPC" ON court_pins FOR SELECT
-  USING (true);
 
 -- ==============================================================================
 -- 2. RPC XÁC THỰC MÃ PIN SÂN (VERIFY_COURT_PIN)
@@ -58,6 +57,7 @@ CREATE OR REPLACE FUNCTION verify_court_pin(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_record RECORD;
@@ -83,17 +83,6 @@ BEGIN
   LIMIT 1;
 
   IF NOT FOUND THEN
-    -- Fallback kiểm tra mã PIN mặc định thử nghiệm (1234 hoặc 8888) khi chưa set trong DB
-    IF p_pin IN ('1234', '8888') THEN
-      RETURN jsonb_build_object(
-        'success', true,
-        'courtNumber', p_court_number,
-        'refereeName', 'Trọng Tài Sân ' || p_court_number,
-        'role', 'referee',
-        'isDefaultPin', true
-      );
-    END IF;
-
     RETURN jsonb_build_object(
       'success', false,
       'code', 'PIN_NOT_FOUND',
@@ -101,8 +90,8 @@ BEGIN
     );
   END IF;
 
-  -- Xác thực bằng pgcrypto crypt hoặc so khớp trực tiếp
-  IF v_record.pin_hash = crypt(p_pin, v_record.pin_hash) OR v_record.pin_hash = p_pin THEN
+  -- Only bcrypt/pgcrypto hashes are accepted; plaintext PIN storage is rejected.
+  IF v_record.pin_hash = crypt(p_pin, v_record.pin_hash) THEN
     v_is_valid := true;
   END IF;
 
@@ -132,6 +121,7 @@ CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_role TEXT;
@@ -139,8 +129,9 @@ DECLARE
   v_phone TEXT;
   v_club_name TEXT;
 BEGIN
-  -- Lấy role từ metadata truyền vào lúc signUp
-  v_role := COALESCE(new.raw_user_meta_data->>'role', 'athlete');
+  -- raw_user_meta_data is user-controlled. Privileged roles may only be set by
+  -- a trusted server through Supabase app_metadata.
+  v_role := COALESCE(new.raw_app_meta_data->>'role', 'athlete');
   v_full_name := COALESCE(
     new.raw_user_meta_data->>'full_name',
     new.raw_user_meta_data->>'name',
@@ -197,6 +188,12 @@ BEGIN
   RETURN new;
 END;
 $$;
+
+-- Function privileges are explicit. The PIN endpoint remains callable before a
+-- user session exists, but table reads stay denied and production should apply
+-- rate limiting at the Edge Function/WAF layer.
+REVOKE ALL ON FUNCTION public.verify_court_pin(INT, TEXT, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.verify_court_pin(INT, TEXT, UUID) TO anon, authenticated;
 
 -- Gắn trigger vào bảng auth.users
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;

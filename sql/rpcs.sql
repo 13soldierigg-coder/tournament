@@ -3,6 +3,24 @@
 -- High-concurrency Race-Condition Protection, Optimistic Locking & BWF Logic
 -- ==============================================================================
 
+-- Checks authorization using server-side identity only. Never accept a role or
+-- actor id supplied by the browser as an authorization decision.
+CREATE OR REPLACE FUNCTION public.is_tournament_organizer(p_tournament_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT auth.uid() IS NOT NULL
+    AND EXISTS (
+      SELECT 1
+      FROM tournaments t
+      JOIN organizers o ON o.id = t.organizer_id
+      WHERE t.id = p_tournament_id AND o.user_id = auth.uid()
+    );
+$$;
+
 -- ==============================================================================
 -- 1. RPC: hold_registration_slot
 -- Transactional Quota locking to prevent race-conditions & overbooking
@@ -21,6 +39,7 @@ CREATE OR REPLACE FUNCTION hold_registration_slot(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_tournament RECORD;
@@ -30,7 +49,16 @@ DECLARE
   v_new_reg_id UUID;
   v_expires_at TIMESTAMPTZ;
   v_resolved_team_name TEXT;
+  v_actor_athlete_id UUID;
 BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'code', 'UNAUTHENTICATED');
+  END IF;
+
+  SELECT id INTO v_actor_athlete_id FROM athletes WHERE user_id = auth.uid();
+  IF v_actor_athlete_id IS NULL OR p_athlete_id IS DISTINCT FROM v_actor_athlete_id THEN
+    RETURN jsonb_build_object('success', false, 'code', 'UNAUTHORIZED');
+  END IF;
   -- 1. Kiểm tra giải đấu và trạng thái mở đăng ký
   SELECT id, status, is_public, registration_deadline
   INTO v_tournament
@@ -148,7 +176,7 @@ BEGIN
     p_club,
     'pending',
     'unpaid',
-    COALESCE(p_payment_amount, v_event.registration_fee),
+    v_event.registration_fee,
     v_expires_at,
     now()
   )
@@ -199,6 +227,7 @@ CREATE OR REPLACE FUNCTION record_match_point(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_match RECORD;
@@ -228,6 +257,10 @@ BEGIN
       'code', 'MATCH_NOT_FOUND',
       'message', 'Không tìm thấy trận đấu'
     );
+  END IF;
+
+  IF NOT public.is_tournament_organizer(v_match.tournament_id) THEN
+    RETURN jsonb_build_object('success', false, 'code', 'UNAUTHORIZED');
   END IF;
 
   -- 2. Kiểm tra xung đột phiên bản (Optimistic Locking)
@@ -364,7 +397,7 @@ BEGIN
     action,
     details
   ) VALUES (
-    COALESCE(p_actor_id, auth.uid()),
+    auth.uid(),
     v_match.tournament_id,
     'RECORD_MATCH_POINT',
     jsonb_build_object(
@@ -410,6 +443,7 @@ CREATE OR REPLACE FUNCTION finalize_match_result(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_match RECORD;
@@ -422,6 +456,15 @@ BEGIN
 
   IF NOT FOUND THEN
     RETURN jsonb_build_object('success', false, 'code', 'MATCH_NOT_FOUND');
+  END IF;
+
+  IF NOT public.is_tournament_organizer(v_match.tournament_id) THEN
+    RETURN jsonb_build_object('success', false, 'code', 'UNAUTHORIZED');
+  END IF;
+
+  IF p_winner_id IS DISTINCT FROM v_match.entry1_id
+    AND p_winner_id IS DISTINCT FROM v_match.entry2_id THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID_WINNER');
   END IF;
 
   IF v_match.status = 'completed' THEN
@@ -444,7 +487,7 @@ BEGIN
     action,
     details
   ) VALUES (
-    COALESCE(p_actor_id, auth.uid()),
+    auth.uid(),
     v_match.tournament_id,
     'FINALIZE_MATCH_RESULT',
     jsonb_build_object(
@@ -462,6 +505,16 @@ BEGIN
   );
 END;
 $$;
+
+-- SECURITY DEFINER does not mean broadly callable. These mutations require a
+-- signed-in user and enforce tournament ownership inside each function.
+REVOKE ALL ON FUNCTION public.is_tournament_organizer(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.hold_registration_slot(UUID, UUID, UUID, UUID, TEXT, TEXT, TEXT, NUMERIC) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.record_match_point(UUID, TEXT, INT, UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.finalize_match_result(UUID, UUID, TEXT, UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.hold_registration_slot(UUID, UUID, UUID, UUID, TEXT, TEXT, TEXT, NUMERIC) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_match_point(UUID, TEXT, INT, UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.finalize_match_result(UUID, UUID, TEXT, UUID) TO authenticated;
 
 -- ==============================================================================
 -- 4. RPC: calculate_club_rankings

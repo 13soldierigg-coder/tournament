@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { UserProfile, UserRole, AuthSession, RegisterOrganizerData } from '@/types/auth';
 import {
   getCurrentSession,
@@ -9,6 +10,7 @@ import {
   signInWithEmail,
   signUpOrganizer,
   signInWithCourtPin,
+  signInWithCourtPinAsync,
   signOut,
   subscribeToAuthState,
 } from '@/lib/services/authService';
@@ -24,13 +26,36 @@ interface AuthContextType {
   isReferee: boolean;
   isAdmin: boolean;
   loginWithRole: (role: UserRole) => void;
-  loginWithEmail: (email: string, password?: string) => Promise<{ success: boolean; error?: string }>;
-  loginWithCourtPin: (courtNumber: number, pin: string) => { success: boolean; error?: string };
-  registerOrganizer: (data: RegisterOrganizerData) => Promise<{ success: boolean; error?: string }>;
+  loginWithEmail: (
+    email: string,
+    password?: string
+  ) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
+  loginWithCourtPin: (
+    courtNumber: number,
+    pin: string
+  ) => Promise<{ success: boolean; error?: string }>;
+  registerOrganizer: (
+    data: RegisterOrganizerData
+  ) => Promise<{ success: boolean; error?: string; pendingApproval?: boolean }>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+function toUserProfile(activeUser: SupabaseUser): UserProfile {
+  const meta = activeUser.user_metadata || {};
+  const role: UserRole = (activeUser.app_metadata?.role as UserRole) || 'athlete';
+  return {
+    id: activeUser.id,
+    email: activeUser.email || '',
+    fullName: meta.full_name || meta.name || activeUser.email?.split('@')[0] || 'User',
+    role,
+    clubName: meta.club_name,
+    phoneNumber: meta.phone,
+    avatarUrl: meta.avatar_url,
+    createdAt: activeUser.created_at,
+  };
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -38,6 +63,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+
     // 1. Initial hydration from local storage / cache
     const current = getCurrentSession();
     if (current) {
@@ -50,40 +77,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isSupabaseConfigured()) {
       try {
         const supabase = createClient();
-        supabase.auth.getSession().then(({ data: { session: sbSession } }) => {
-          if (sbSession?.user) {
-            const meta = sbSession.user.user_metadata || {};
-            const role: UserRole =
-              meta.role || (sbSession.user.app_metadata?.role as UserRole) || 'athlete';
-            const userProfile: UserProfile = {
-              id: sbSession.user.id,
-              email: sbSession.user.email || '',
-              fullName:
-                meta.full_name || meta.name || sbSession.user.email?.split('@')[0] || 'User',
-              role,
-              clubName: meta.club_name,
-              phoneNumber: meta.phone,
-              avatarUrl: meta.avatar_url,
-              createdAt: sbSession.user.created_at,
-            };
-            setUser(userProfile);
-            setSession({
-              user: userProfile,
-              token: sbSession.access_token,
-              expiresAt: (sbSession.expires_at || 0) * 1000,
-            });
-          }
-          setIsLoading(false);
-        }).catch(() => {
-          setIsLoading(false);
-        });
+        supabase.auth
+          .getSession()
+          .then(async ({ data: { session: sbSession } }) => {
+            if (!active) return;
+            if (sbSession?.user) {
+              const initialProfile = toUserProfile(sbSession.user);
+              setUser(initialProfile);
+              setSession({
+                user: initialProfile,
+                token: sbSession.access_token,
+                expiresAt: (sbSession.expires_at || 0) * 1000,
+              });
+              setIsLoading(false);
+
+              try {
+                const { data: freshData } = await supabase.auth.getUser();
+                if (active && freshData?.user) {
+                  const freshProfile = toUserProfile(freshData.user);
+                  setUser(freshProfile);
+                  setSession({
+                    user: freshProfile,
+                    token: sbSession.access_token,
+                    expiresAt: (sbSession.expires_at || 0) * 1000,
+                  });
+                }
+              } catch {
+                // Keep cached session user if offline
+              }
+            } else {
+              setIsLoading(false);
+            }
+          })
+          .catch(() => {
+            if (active) setIsLoading(false);
+          });
 
         const { data: authListener } = supabase.auth.onAuthStateChange((_event, sbSession) => {
           if (!sbSession) {
             // User signed out in another tab or expired
             const localSession = getCurrentSession();
             // If local session was not a demo account, clear it
-            if (localSession && !localSession.user.id.startsWith('user-')) {
+            if (!localSession || !localSession.user.id.startsWith('user-')) {
               setUser(null);
               setSession(null);
             }
@@ -108,6 +143,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      active = false;
       unsubscribe();
       if (supabaseUnsubscribe) supabaseUnsubscribe();
     };
@@ -124,27 +160,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (res.success && res.session) {
       setSession(res.session);
       setUser(res.session.user);
-      return { success: true };
+      return { success: true, role: res.session.user.role };
     }
     return { success: false, error: res.error || 'Đăng nhập thất bại' };
   }, []);
 
-  const loginWithCourtPinCallback = useCallback((courtNumber: number, pin: string) => {
-    const res = signInWithCourtPin(courtNumber, pin);
+  const loginWithCourtPinCallback = useCallback(async (courtNumber: number, pin: string) => {
+    const res = isSupabaseConfigured()
+      ? await signInWithCourtPinAsync(courtNumber, pin)
+      : signInWithCourtPin(courtNumber, pin);
     if (res.success && res.session) {
       setSession(res.session);
       setUser(res.session.user);
-      return { success: true };
+      return { success: true, role: res.session.user.role };
     }
     return { success: false, error: res.error || 'Mã PIN sân không đúng' };
   }, []);
 
   const registerOrganizerCallback = useCallback(async (data: RegisterOrganizerData) => {
     const res = await signUpOrganizer(data);
+    if (res.success && res.pendingApproval) {
+      return { success: true, pendingApproval: true };
+    }
     if (res.success && res.session) {
       setSession(res.session);
       setUser(res.session.user);
-      return { success: true };
+      return { success: true, role: res.session.user.role };
     }
     return { success: false, error: res.error || 'Đăng ký thất bại' };
   }, []);
@@ -191,11 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
-  return (
-    <AuthContext.Provider value={contextValue}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextType {

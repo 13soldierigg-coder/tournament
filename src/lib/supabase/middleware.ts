@@ -10,10 +10,7 @@ export async function updateSession(request: NextRequest) {
   const urlStr = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const keyStr = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const isConfigured = Boolean(
-    urlStr &&
-      keyStr &&
-      !urlStr.includes('mock.supabase.co') &&
-      keyStr !== 'mock-key'
+    urlStr && keyStr && !urlStr.includes('mock.supabase.co') && keyStr !== 'mock-key'
   );
 
   let userRole: string | null = null;
@@ -22,35 +19,33 @@ export async function updateSession(request: NextRequest) {
 
   const requiresAuth = pathname.startsWith('/admin');
 
-  // Fallback kiểm tra cookie auth_role (dành cho chế độ offline/dev)
+  // Demo cookies are opt-in only. They are browser-controlled and must never
+  // authorize a production request.
+  const demoAuthEnabled = process.env.NEXT_PUBLIC_ENABLE_DEMO_AUTH === 'true';
   const authRoleCookie = request.cookies.get('auth_role')?.value;
-  if (authRoleCookie) {
+  if (demoAuthEnabled && authRoleCookie) {
     userRole = authRoleCookie;
     isAuthenticated = true;
   }
 
   if (isConfigured && requiresAuth && !isAuthenticated) {
     try {
-      const supabase = createServerClient<Database>(
-        urlStr!,
-        keyStr!,
-        {
-          cookies: {
-            getAll() {
-              return request.cookies.getAll();
-            },
-            setAll(cookiesToSet: Array<{ name: string; value: string; options?: any }>) {
-              cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-              supabaseResponse = NextResponse.next({
-                request,
-              });
-              cookiesToSet.forEach(({ name, value, options }) =>
-                supabaseResponse.cookies.set(name, value, options)
-              );
-            },
+      const supabase = createServerClient<Database>(urlStr!, keyStr!, {
+        cookies: {
+          getAll() {
+            return request.cookies.getAll();
           },
-        }
-      );
+          setAll(cookiesToSet: Array<{ name: string; value: string; options?: any }>) {
+            cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+            supabaseResponse = NextResponse.next({
+              request,
+            });
+            cookiesToSet.forEach(({ name, value, options }) =>
+              supabaseResponse.cookies.set(name, value, options)
+            );
+          },
+        },
+      });
 
       const {
         data: { user },
@@ -58,10 +53,7 @@ export async function updateSession(request: NextRequest) {
 
       if (user) {
         isAuthenticated = true;
-        userRole =
-          user.user_metadata?.role ||
-          (user.app_metadata?.role as string) ||
-          'athlete';
+        userRole = (user.app_metadata?.role as string) || 'athlete';
       }
     } catch (err) {
       console.warn('Middleware Supabase auth error:', err);
@@ -77,7 +69,11 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(redirectUrl);
     }
 
-    if (userRole !== 'organizer' && userRole !== 'admin') {
+    if (
+      !/^\/admin\/tournaments\/[^/]+\/dispatch\/?$/.test(pathname) &&
+      userRole !== 'organizer' &&
+      userRole !== 'admin'
+    ) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = '/';
       redirectUrl.searchParams.set('error', 'unauthorized');

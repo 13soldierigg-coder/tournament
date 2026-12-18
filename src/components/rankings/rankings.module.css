@@ -1,0 +1,473 @@
+.page {
+  padding: 20px 0 80px;
+}
+
+.backRow {
+  margin-bottom: 14px;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.backLink:hover {
+  color: var(--green);
+}
+
+.hero {
+  background: #02172c;
+  color: #ffffff;
+  border-radius: 20px;
+  padding: clamp(24px, 3.2vw, 38px);
+  display: grid;
+  gap: 24px;
+}
+
+.heroTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+
+.heroMain h1 {
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.16;
+}
+
+.heroMain p {
+  color: #cfe0ea;
+  font-size: 15px;
+  line-height: 1.6;
+  max-width: 64ch;
+  margin-top: 10px;
+}
+
+.seasonPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.seasonPill svg {
+  color: var(--lime);
+}
+
+.spotlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.spotlightCard {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.spotlightIcon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: rgba(192, 250, 67, 0.15);
+  border: 1px solid rgba(192, 250, 67, 0.34);
+  color: var(--lime);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.spotlightBody {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.spotlightValue {
+  font-size: 17px;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spotlightMeta {
+  font-size: 13px;
+  color: #cfe0ea;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.spotlightMetric {
+  color: var(--lime);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.formulaBar {
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 13px;
+  color: #cfe0ea;
+}
+
+.formulaTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.formulaTitle svg {
+  color: var(--lime);
+}
+
+.formulaPoints {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #e6eff5;
+}
+
+.controls {
+  margin: 26px 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tabBar {
+  display: inline-flex;
+  padding: 5px;
+  background: #eef4f1;
+  border-radius: 12px;
+  gap: 6px;
+}
+
+.tabBtn {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #21384f;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tabBtn:hover {
+  color: var(--green);
+}
+
+.tabBtn[aria-selected='true'] {
+  background: #ffffff;
+  color: var(--green);
+  box-shadow: 0 2px 8px rgba(8, 22, 49, 0.08);
+}
+
+.updateNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #184e35;
+}
+
+.tableCard {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(8, 22, 49, 0.04);
+}
+
+.tableHead {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tableHead h2 {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.tableHead h2 svg {
+  color: var(--green);
+}
+
+.tableHead p {
+  font-size: 13px;
+  color: #394e63;
+  margin-top: 4px;
+}
+
+.tableCount {
+  font-size: 13px;
+  font-weight: 700;
+  color: #21384f;
+  font-variant-numeric: tabular-nums;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+
+.table th {
+  background: #f4f8f6;
+  border-bottom: 1px solid var(--line);
+  padding: 13px 16px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #21384f;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 15px 16px;
+  border-bottom: 1px solid #e9eef1;
+  color: var(--ink);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover {
+  background: #f8fcfa;
+}
+
+.table tbody tr[data-top='1'] {
+  background: #f7fcf9;
+}
+
+.colCenter {
+  text-align: center !important;
+}
+
+.colRight {
+  text-align: right !important;
+}
+
+.rankBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.rankBadge[data-rank='1'] {
+  background: #fef3c7;
+  color: #7c3806;
+  border: 1px solid #f0c954;
+}
+
+.rankBadge[data-rank='2'] {
+  background: #e9eff4;
+  color: #1c3147;
+  border: 1px solid #c6d3df;
+}
+
+.rankBadge[data-rank='3'] {
+  background: #ffedd5;
+  color: #8c2f0c;
+  border: 1px solid #f3b888;
+}
+
+.rankBadge[data-rank='other'] {
+  color: #394e63;
+}
+
+.nameCell {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.champTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #edf9f2;
+  color: #184e35;
+  border: 1px solid #b8e0c9;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mutedCell {
+  color: #33475b;
+}
+
+.pointsCell {
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--green);
+}
+
+.pointsUnit {
+  font-size: 12px;
+  font-weight: 600;
+  color: #394e63;
+  margin-left: 3px;
+}
+
+.rateCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rateTrack {
+  width: 64px;
+  height: 7px;
+  border-radius: 999px;
+  background: #e3ece7;
+  overflow: hidden;
+}
+
+.rateFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green);
+}
+
+.rateValue {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.medalGroup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.medalChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.medalChip[data-medal='gold'] {
+  background: #fef3c7;
+  color: #7c3806;
+}
+
+.medalChip[data-medal='silver'] {
+  background: #eef2f6;
+  color: #1e334a;
+}
+
+.medalChip[data-medal='bronze'] {
+  background: #ffedd5;
+  color: #8c2f0c;
+}
+
+.goldText {
+  font-weight: 800;
+  color: #8a4b04;
+}
+
+.silverText {
+  font-weight: 700;
+  color: #21384f;
+}
+
+.bronzeText {
+  font-weight: 700;
+  color: #9a3412;
+}
+
+@media (max-width: 720px) {
+  .spotlights {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tabBar {
+    width: 100%;
+  }
+
+  .tabBtn {
+    flex: 1;
+    justify-content: center;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .tableHead {
+    padding: 16px 18px;
+  }
+
+  .rateTrack {
+    display: none;
+  }
+}

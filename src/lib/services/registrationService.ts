@@ -263,9 +263,11 @@ export async function getTournamentRegistrations(
 /**
  * Lưu hoặc cập nhật một bản ghi đăng ký VĐV
  */
-export async function saveTournamentRegistration(reg: TournamentRegistration): Promise<void> {
+function storeRegistrationLocally(reg: TournamentRegistration): void {
   const allStored = getStoredRegistrations();
-  const existingIdx = allStored.findIndex((r) => r.id === reg.id || r.reconciliationCode === reg.reconciliationCode);
+  const existingIdx = allStored.findIndex(
+    (r) => r.id === reg.id || r.reconciliationCode === reg.reconciliationCode
+  );
 
   let updated: TournamentRegistration[];
   if (existingIdx >= 0) {
@@ -276,25 +278,10 @@ export async function saveTournamentRegistration(reg: TournamentRegistration): P
   }
 
   setStoredRegistrations(updated);
+}
 
-  if (isSupabaseConfigured()) {
-    try {
-      const supabase = createClient();
-      await (supabase.from('registrations') as any).upsert({
-        id: reg.id,
-        tournament_id: reg.tournamentId,
-        event_id: reg.eventId,
-        team_name: reg.teamName,
-        club: reg.club,
-        status: reg.status,
-        payment_amount: reg.paymentAmount,
-        reconciliation_code: reg.reconciliationCode,
-        proof_image_url: reg.proofImageUrl,
-      });
-    } catch {
-      // ignore
-    }
-  }
+export async function saveTournamentRegistration(reg: TournamentRegistration): Promise<void> {
+  storeRegistrationLocally(reg);
 }
 
 /**
@@ -367,7 +354,9 @@ export async function seedDemoAthletesForTournament(
   }));
 
   const all = getStoredRegistrations();
-  const cleaned = all.filter((r) => r.tournamentSlug !== tournamentSlug && r.tournamentId !== tournamentId);
+  const cleaned = all.filter(
+    (r) => r.tournamentSlug !== tournamentSlug && r.tournamentId !== tournamentId
+  );
   const updated = [...seeded, ...cleaned];
   setStoredRegistrations(updated);
   return seeded;
@@ -376,11 +365,17 @@ export async function seedDemoAthletesForTournament(
 /**
  * Sinh mã đối soát chuyển khoản độc nhất (Ví dụ: DK HN26 5678 B82F)
  */
-export function generateReconciliationCode(tournamentSlug: string = 'TOURNAMENT', phone: string = ''): string {
+export function generateReconciliationCode(
+  tournamentSlug: string = 'TOURNAMENT',
+  phone: string = ''
+): string {
   const cleanSlug = tournamentSlug.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   const tCode = cleanSlug.slice(0, 4) || 'TOUR';
   const cleanPhone = phone.replace(/[^0-9]/g, '');
-  const pSuffix = cleanPhone.length >= 4 ? cleanPhone.slice(-4) : Math.floor(1000 + Math.random() * 9000).toString();
+  const pSuffix =
+    cleanPhone.length >= 4
+      ? cleanPhone.slice(-4)
+      : Math.floor(1000 + Math.random() * 9000).toString();
   const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
   return `DK ${tCode} ${pSuffix} ${rand}`;
 }
@@ -411,9 +406,11 @@ export async function holdRegistrationSlot(params: HoldSlotParams): Promise<Hold
 
   const teamName =
     params.teamName ||
-    (params.partnerName ? `${params.athleteName} / ${params.partnerName}` : params.athleteName || 'VĐV');
+    (params.partnerName
+      ? `${params.athleteName} / ${params.partnerName}`
+      : params.athleteName || 'VĐV');
 
-  // Lưu đăng ký vào storage ngay
+  // Chỉ lưu đăng ký của giải trực tuyến sau khi máy chủ xác nhận.
   const regId = `reg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   const regRecord: TournamentRegistration = {
     id: regId,
@@ -430,17 +427,16 @@ export async function holdRegistrationSlot(params: HoldSlotParams): Promise<Hold
     partnerEmail: params.partnerEmail || null,
     teamName,
     club: params.club || 'Tự do',
-    status: params.proofImageUrl ? 'confirmed' : 'pending_payment',
+    status: params.paymentAmount === 0 ? 'confirmed' : 'pending_payment',
     reconciliationCode: recCode,
-    paymentAmount: params.paymentAmount || 500000,
+    paymentAmount: params.paymentAmount ?? 500000,
     registeredAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
     registrationMode: params.registrationMode,
     proofImageUrl: params.proofImageUrl,
   };
 
-  saveTournamentRegistration(regRecord);
-
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() || params.tournamentId.startsWith('tour-')) {
+    storeRegistrationLocally(regRecord);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     return {
       success: true,
@@ -454,39 +450,32 @@ export async function holdRegistrationSlot(params: HoldSlotParams): Promise<Hold
 
   try {
     const supabase = createClient();
-    const { data, error } = await (supabase.rpc as any)('hold_registration_slot', {
-      p_tournament_id: params.tournamentId,
-      p_event_id: params.eventId,
-      p_athlete_id: params.athleteId,
-      p_partner_id: params.partnerId,
-      p_partner_name: params.partnerName,
-      p_team_name: teamName,
-      p_club: params.club,
-      p_payment_amount: params.paymentAmount,
+    const { data, error } = await supabase.rpc('athlete_checkout', {
+      p_event: params.eventId,
+      p_name: params.athleteName || teamName,
+      p_phone: params.athletePhone?.replace(/[ .()-]/g, '') || '',
+      p_partner: params.partnerName || null,
+      p_club: params.club || '',
+      p_fee: params.paymentAmount ?? 0,
     });
-
-    if (error) {
+    if (error || !data?.id)
       return {
         success: false,
-        code: error.code || 'RPC_ERROR',
-        message: error.message || 'Lỗi khi gọi RPC giữ chỗ',
+        code: error?.code || data?.code,
+        message: error?.message || data?.message || 'Không giữ được chỗ.',
       };
-    }
-
-    return {
-      success: data.success,
-      registrationId: data.registration_id || regId,
-      expiresAt: data.expires_at,
-      remainingSlots: data.remaining_slots,
-      code: data.code,
-      message: data.message,
-    };
-  } catch (err: any) {
     return {
       success: true,
-      registrationId: regId,
-      reconciliationCode: recCode,
-      message: 'Đã lưu thông tin đăng ký cục bộ thành công',
+      registrationId: data.id,
+      expiresAt: data.expires || undefined,
+      reconciliationCode: data.ref,
+      message: 'Đã ghi nhận hồ sơ đăng ký.',
+    };
+  } catch {
+    return {
+      success: false,
+      code: 'CONNECTION_ERROR',
+      message: 'Chưa nhận được xác nhận giữ chỗ từ máy chủ.',
     };
   }
 }

@@ -19,11 +19,21 @@ describe('ManualDrawPanel', () => {
   it('renders title from i18n', () => {
     render(
       <ManualDrawPanel 
-        activeTab="groups" 
-        participants={[]} 
-        onAssignSlot={() => {}}
-        onAutoFill={() => {}}
-        onBwfSeeds={() => {}}
+        activeTab="group_knockout"
+        groupCount={2}
+        teamCount={4}
+        slotsPerGroup={2}
+        activeEntries={[]}
+        manualGroupSlots={{}}
+        setManualGroupSlots={() => {}}
+        manualKnockoutSlots={{}}
+        setManualKnockoutSlots={() => {}}
+        onAutoSeedGroups={() => {}}
+        onFillRemainingGroups={() => {}}
+        onResetGroups={() => {}}
+        onAutoSeedKnockout={() => {}}
+        onFillRemainingKnockout={() => {}}
+        onResetKnockout={() => {}}
       />
     );
     expect(screen.getByText('Nhập Kết Quả Bốc Thăm Thủ Công')).toBeInTheDocument();

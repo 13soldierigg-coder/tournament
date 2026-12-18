@@ -4,6 +4,14 @@ import { createClient } from '@/lib/supabase/client';
 
 const AUTH_STORAGE_KEY = 'badminton_auth_session';
 
+/**
+ * Demo identities are deliberately opt-in. They must never be available just
+ * because a browser is running a production bundle with a failed API request.
+ */
+export function isDemoAuthEnabled(): boolean {
+  return process.env.NODE_ENV === 'test' || process.env.NEXT_PUBLIC_ENABLE_DEMO_AUTH === 'true';
+}
+
 export const DEMO_ACCOUNTS: UserProfile[] = [
   {
     id: 'user-org-001',
@@ -55,6 +63,9 @@ function notifyListeners(session: AuthSession | null) {
  * Lấy session hiện tại từ memory hoặc localStorage
  */
 export function getCurrentSession(): AuthSession | null {
+  if (!isDemoAuthEnabled()) {
+    return inMemorySession;
+  }
   if (typeof window !== 'undefined') {
     try {
       const stored = localStorage.getItem(AUTH_STORAGE_KEY);
@@ -95,7 +106,7 @@ function setSession(user: UserProfile, customToken?: string): AuthSession {
 
   inMemorySession = session;
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && isDemoAuthEnabled()) {
     try {
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
       // Ghi cookie cơ bản để SSR / Middleware nhận diện
@@ -113,6 +124,9 @@ function setSession(user: UserProfile, customToken?: string): AuthSession {
  * Đăng nhập nhanh bằng vai trò mẫu (Dành riêng cho Môi trường Test / Dev)
  */
 export function signInWithQuickRole(role: UserRole): AuthSession {
+  if (!isDemoAuthEnabled()) {
+    throw new Error('Demo authentication is disabled');
+  }
   const account = DEMO_ACCOUNTS.find((acc) => acc.role === role) || DEMO_ACCOUNTS[0];
   return setSession(account);
 }
@@ -126,8 +140,12 @@ export async function signInWithEmail(
 ): Promise<{ success: boolean; session?: AuthSession; error?: string }> {
   const normalized = email.trim().toLowerCase();
 
-  // 1. Nếu cấu hình Supabase hợp lệ, xác thực thực sự với Supabase Auth
-  if (isSupabaseConfigured() && password) {
+  // A configured Supabase project is authoritative: never fall back to a
+  // browser-controlled demo account after a real login attempt fails.
+  if (isSupabaseConfigured()) {
+    if (!password) {
+      return { success: false, error: 'Vui lòng nhập mật khẩu' };
+    }
     try {
       const supabase = createClient();
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -138,7 +156,7 @@ export async function signInWithEmail(
       if (!error && data?.user) {
         const meta = data.user.user_metadata || {};
         const role: UserRole =
-          meta.role || (data.user.app_metadata?.role as UserRole) || 'athlete';
+          (data.user.app_metadata?.role as UserRole) || 'athlete';
 
         let fullName = meta.full_name || meta.name || normalized.split('@')[0];
         let clubName = meta.club_name || '';
@@ -184,9 +202,14 @@ export async function signInWithEmail(
         const session = setSession(userProfile, data.session?.access_token);
         return { success: true, session };
       }
+      return { success: false, error: error?.message || 'Email hoặc mật khẩu không chính xác' };
     } catch (err) {
-      console.warn('Supabase signInWithPassword note:', err);
+      return { success: false, error: 'Không thể kết nối dịch vụ đăng nhập' };
     }
+  }
+
+  if (!isDemoAuthEnabled()) {
+    return { success: false, error: 'Dịch vụ đăng nhập chưa được cấu hình' };
   }
 
   // 2. Kiểm tra trong danh sách demo accounts (cho Dev/Test)
@@ -213,8 +236,8 @@ export async function signInWithEmail(
     }
   }
 
-  // 4. Nếu là môi trường thử nghiệm và nhập email hợp lệ có đuôi @, cấp quyền tạm thời
-  if (process.env.NODE_ENV !== 'production' && normalized.includes('@') && !password) {
+  // 4. Demo-only convenience identity
+  if (normalized.includes('@') && !password) {
     const newUser: UserProfile = {
       id: `user_${Date.now()}`,
       email: normalized,
@@ -235,7 +258,7 @@ export async function signInWithEmail(
  */
 export async function signUpOrganizer(
   data: RegisterOrganizerData
-): Promise<{ success: boolean; session?: AuthSession; error?: string }> {
+): Promise<{ success: boolean; session?: AuthSession; error?: string; pendingApproval?: boolean }> {
   if (!data.email || !data.email.includes('@')) {
     return { success: false, error: 'Vui lòng cung cấp email hợp lệ' };
   }
@@ -248,16 +271,20 @@ export async function signUpOrganizer(
   const normalizedClub = data.clubName?.trim() || 'CLB Cầu Lông Phong Trào';
   const normalizedPhone = data.phoneNumber?.trim() || '';
 
-  // 1. Nếu có Supabase, tạo tài khoản thật
+  // 1. Nếu có Supabase, tạo tài khoản thật. Role is intentionally NOT sent in
+  // user_metadata: users can edit it themselves. Organizer access is provisioned
+  // only by trusted backend code into app_metadata after approval.
   if (isSupabaseConfigured()) {
+    if (!data.password || data.password.length < 12) {
+      return { success: false, error: 'Mật khẩu phải có ít nhất 12 ký tự' };
+    }
     try {
       const supabase = createClient();
       const { data: authData, error } = await supabase.auth.signUp({
         email: normalizedEmail,
-        password: data.password || 'BwfOrganizer2026!@#',
+        password: data.password,
         options: {
           data: {
-            role: 'organizer',
             full_name: normalizedName,
             club_name: normalizedClub,
             phone: normalizedPhone,
@@ -270,21 +297,15 @@ export async function signUpOrganizer(
       }
 
       if (authData?.user) {
-        const userProfile: UserProfile = {
-          id: authData.user.id,
-          email: authData.user.email || normalizedEmail,
-          fullName: normalizedName,
-          role: 'organizer',
-          clubName: normalizedClub,
-          phoneNumber: normalizedPhone,
-          createdAt: authData.user.created_at,
-        };
-        const session = setSession(userProfile, authData.session?.access_token);
-        return { success: true, session };
+        return { success: true, pendingApproval: true };
       }
-    } catch (err: any) {
-      console.warn('Supabase signUpOrganizer failed, using local fallback:', err);
+    } catch {
+      return { success: false, error: 'Không thể kết nối dịch vụ đăng ký' };
     }
+  }
+
+  if (!isDemoAuthEnabled()) {
+    return { success: false, error: 'Dịch vụ đăng ký chưa được cấu hình' };
   }
 
   // 2. Offline Fallback
@@ -346,9 +367,14 @@ export async function signInWithCourtPinAsync(
         const session = setSession(refereeUser);
         return { success: true, session };
       }
+      return { success: false, error: data?.message || error?.message || 'Mã PIN sân không chính xác' };
     } catch (err) {
-      console.warn('Supabase verify_court_pin note:', err);
+      return { success: false, error: 'Không thể kết nối dịch vụ xác thực PIN' };
     }
+  }
+
+  if (!isDemoAuthEnabled()) {
+    return { success: false, error: 'Dịch vụ xác thực PIN chưa được cấu hình' };
   }
 
   // 2. Mã PIN mặc định cho sân đấu mẫu (1234 hoặc 8888)
@@ -366,7 +392,7 @@ export async function signInWithCourtPinAsync(
     return { success: true, session };
   }
 
-  return { success: false, error: 'Mã PIN sân không đúng (Gợi ý mã mặc định: 1234)' };
+  return { success: false, error: 'Mã PIN sân không đúng' };
 }
 
 /**
@@ -376,6 +402,9 @@ export function signInWithCourtPin(
   courtNumber: number,
   pin: string
 ): { success: boolean; session?: AuthSession; error?: string } {
+  if (!isDemoAuthEnabled()) {
+    return { success: false, error: 'Vui lòng dùng xác thực PIN trực tuyến' };
+  }
   const trimmedPin = pin.trim();
   // Mã PIN hợp lệ được cấu hình
   if (trimmedPin === '1234' || trimmedPin === '8888') {
@@ -391,7 +420,7 @@ export function signInWithCourtPin(
     const session = setSession(refereeUser);
     return { success: true, session };
   }
-  return { success: false, error: 'Mã PIN sân không đúng (Gợi ý mã mặc định: 1234)' };
+  return { success: false, error: 'Mã PIN sân không đúng' };
 }
 
 /**
@@ -410,7 +439,7 @@ export function signOut(): void {
     }
   }
   inMemorySession = null;
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && isDemoAuthEnabled()) {
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
       document.cookie = 'auth_role=; path=/; max-age=0; SameSite=Lax';

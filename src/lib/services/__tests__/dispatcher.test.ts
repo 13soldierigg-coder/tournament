@@ -7,11 +7,32 @@ import {
   startCourtMatch,
   finishCourtMatch,
   resetDispatcherDemo,
+  saveQueueState,
 } from '../dispatcherService';
 
 describe('dispatcherService', () => {
   beforeEach(() => {
     resetDispatcherDemo();
+    saveQueueState([
+      {
+        id: 'disp-m-4',
+        matchNumber: 4,
+        courtNumber: 0,
+        courtInfo: '',
+        round: 1,
+        roundName: 'Vòng bảng',
+        stage: 'group',
+        teamA: 'Đội A',
+        teamB: 'Đội B',
+        currentScoreA: 0,
+        currentScoreB: 0,
+        setsA: 0,
+        setsB: 0,
+        status: 'pending',
+        version: 0,
+        eventCategory: 'Đơn nam',
+      },
+    ]);
   });
 
   describe('checkAthleteRestTime', () => {
@@ -64,7 +85,7 @@ describe('dispatcherService', () => {
       expect(courts[0].courtNumber).toBe(1);
 
       const queue = await getMatchQueue();
-      expect(queue.length).toBeGreaterThanOrEqual(4);
+      expect(queue).toHaveLength(1);
     });
   });
 

@@ -1,0 +1,197 @@
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import TournamentView from './TournamentView';
+import type { Board } from '@/components/competition/engine';
+import type { Activity, Details } from './details';
+
+const mocks = vi.hoisted(() => ({
+  slug: 'giai-nhom-vt',
+  tour: {
+    id: 'tour-1',
+    slug: 'giai-nhom-vt',
+    nameVi: 'Giải Tổng Kết Cuối Năm - Nhóm VT',
+    nameEn: 'Year-End VT Tournament',
+    organizerVi: 'VT',
+    organizerEn: 'VT',
+    status: 'registration_closed',
+    startDate: '2026-12-27',
+    endDate: '2026-12-27',
+    venueVi: 'Sân VT',
+    venueEn: 'VT Arena',
+    addressVi: 'VT',
+    addressEn: 'VT',
+    totalPrizePool: 0,
+    descriptionVi: '',
+    descriptionEn: '',
+    regulationsVi: [],
+    regulationsEn: [],
+    prizeStructure: [],
+    courtsCount: 4,
+    events: [
+      {
+        id: 'ev-md',
+        nameVi: 'Đôi Nam',
+        nameEn: "Men's Doubles",
+        eventType: 'md',
+        entryFee: 100000,
+        maxEntries: 8,
+        currentEntries: 4,
+        format: 'group_knockout',
+      },
+      {
+        id: 'ev-xd',
+        nameVi: 'Đôi Nam Nữ',
+        nameEn: 'Mixed Doubles',
+        eventType: 'xd',
+        entryFee: 100000,
+        maxEntries: 8,
+        currentEntries: 4,
+        format: 'group_knockout',
+      },
+    ],
+  } as Details,
+  activity: {
+    entries: [
+      { id: 't1', event_id: 'ev-md', name: 'Thạnh / Phước (ĐĐ)', club: null },
+      { id: 't2', event_id: 'ev-md', name: 'Lăng / Cường', club: null },
+      { id: 't3', event_id: 'ev-xd', name: 'Thạnh / Huyền', club: null },
+      { id: 't4', event_id: 'ev-xd', name: 'Cường / Vân', club: null },
+    ],
+    fixtures: [
+      {
+        id: 'm-md-1',
+        eventId: 'ev-md',
+        tournamentId: 'tour-1',
+        time: '2026-12-27T14:00:00+07:00',
+        status: 'ready',
+        court: '1',
+        round: 'Bảng A · Vòng 1',
+        event: 'Đôi Nam',
+        teams: ['Thạnh / Phước (ĐĐ)', 'Lăng / Cường'],
+        games: [],
+      },
+    ],
+  } as Activity,
+  board: {
+    published: false,
+    teams: [
+      { id: 't1', event: 'ev-md', name: 'Thạnh / Phước (ĐĐ)', members: ['a1', 'a2'] },
+      { id: 't2', event: 'ev-md', name: 'Lăng / Cường', members: ['a3', 'a4'] },
+      { id: 't3', event: 'ev-xd', name: 'Thạnh / Huyền', members: ['a5', 'a6'] },
+      { id: 't4', event: 'ev-xd', name: 'Cường / Vân', members: ['a7', 'a8'] },
+    ],
+    matches: [
+      {
+        id: 'm-md-1',
+        event: 'ev-md',
+        stage: 'group',
+        round: 1,
+        position: 0,
+        number: 1,
+        group: 'A',
+        label: 'Bảng A · Vòng 1',
+        a: 't1',
+        b: 't2',
+        games: [],
+        pa: 0,
+        pb: 0,
+        version: 1,
+        status: 'ready',
+        bye: false,
+        court: 1,
+        time: '2026-12-27T14:00:00+07:00',
+        minutes: 15,
+      },
+      {
+        id: 'm-xd-1',
+        event: 'ev-xd',
+        stage: 'group',
+        round: 1,
+        position: 0,
+        number: 1,
+        group: 'A',
+        label: 'Bảng A · Vòng 1',
+        a: 't3',
+        b: 't4',
+        games: [],
+        pa: 0,
+        pb: 0,
+        version: 1,
+        status: 'ready',
+        bye: false,
+        court: 2,
+        time: '2026-12-27T14:25:00+07:00',
+        minutes: 15,
+      },
+    ],
+  } as Board,
+}));
+
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ slug: mocks.slug }),
+}));
+
+vi.mock('@/i18n', () => ({
+  useLanguage: () => ({ locale: 'vi', setLocale: vi.fn() }),
+}));
+
+vi.mock('@/lib/context/AuthContext', () => ({
+  useAuth: () => ({ user: null, isAdmin: false, isOrganizer: false }),
+}));
+
+vi.mock('@/components/home/PublicLayout', () => ({
+  PublicLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+vi.mock('@/lib/services/tournamentService', () => ({
+  isSupabaseConfigured: () => true,
+  getOrganizerProfileIdForUser: vi.fn(async () => null),
+  getTournamentBySlug: vi.fn(async () => mocks.tour),
+}));
+
+vi.mock('@/lib/services/scoringService', () => ({
+  subscribeToTournamentMatches: vi.fn(() => () => {}),
+}));
+
+vi.mock('@/components/competition/store', () => ({
+  loadBoard: vi.fn(async () => mocks.board),
+}));
+
+vi.mock('./details', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./details')>();
+  return {
+    ...actual,
+    loadActivity: vi.fn(async () => mocks.activity),
+  };
+});
+
+describe('TournamentView fixtures & diagram integration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('shows master schedule matrix, per-event diagram, and clear sidebar CTA to athletes in Lịch & tỷ số', async () => {
+    render(<TournamentView />);
+
+    expect(
+      await screen.findByRole('link', { name: 'Lịch sân, Sơ đồ & Tỷ số' })
+    ).toBeInTheDocument();
+
+    const scheduleButtons = await screen.findAllByRole('button', { name: /Xem lịch & sơ đồ/i });
+    expect(scheduleButtons).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lịch & tỷ số' }));
+
+    expect(await screen.findByText('Bảng tổng thể lịch sân & khung giờ')).toBeInTheDocument();
+    expect(screen.getByText('Sơ đồ thi đấu · Đôi Nam')).toBeInTheDocument();
+
+    const xdSwitcher = screen.getByRole('group', { name: 'Chọn sơ đồ theo nội dung' });
+    fireEvent.click(
+      Array.from(xdSwitcher.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Đôi Nam Nữ')
+      )!
+    );
+    expect(screen.getByText('Sơ đồ thi đấu · Đôi Nam Nữ')).toBeInTheDocument();
+  });
+});

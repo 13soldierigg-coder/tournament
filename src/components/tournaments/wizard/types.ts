@@ -5,12 +5,16 @@ export interface EventFormState {
   name: string;
   eventType: 'ms' | 'ws' | 'md' | 'wd' | 'xd';
   format: 'knockout' | 'group_knockout' | 'round_robin';
+  pairingMode?: 'fixed_pair' | 'draw_tiered';
+  pairingPreset?: string;
   groupCount: number;
   advancingPerGroup: number;
   advancementRule?: GroupAdvancementRule;
   knockoutMapping: 'cross_p1' | 'cross_p2' | 'cross_p3' | 'random';
-  scoringPreset: 'bwf_standard_21_30' | 'short_15_21' | 'sudden_death_31' | 'sudden_death_21' | 'custom';
-  groupScoringPreset: 'bwf_standard_21_30' | 'short_15_21' | 'sudden_death_31' | 'sudden_death_21' | 'custom';
+  scoringPreset:
+    'bwf_standard_21_30' | 'short_15_21' | 'sudden_death_31' | 'sudden_death_21' | 'custom';
+  groupScoringPreset:
+    'bwf_standard_21_30' | 'short_15_21' | 'sudden_death_31' | 'sudden_death_21' | 'custom';
   gamesPerMatch: 1 | 3 | 5;
   pointsPerGame: number;
   maxCapPoints: number;

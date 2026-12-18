@@ -15,11 +15,14 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
-import { getCourts, CourtInfo } from '@/lib/services/dispatcherService';
+import { getTournaments } from '@/lib/services/tournamentService';
+import { loadCourts, type Court, type Tournament, detailUrl } from '@/components/home/tournaments';
+import type { CourtInfo } from '@/lib/services/dispatcherService';
 
 export default function StadiumArenaScoreboardPage() {
   const { t, locale } = useLanguage();
-  const [courts, setCourts] = useState<CourtInfo[]>([]);
+  const [courts, setCourts] = useState<(CourtInfo & { href: string })[]>([]);
+  const [available, setAvailable] = useState<Tournament[]>([]);
   const [currentTime, setCurrentTime] = useState<string>('');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [tick, setTick] = useState<number>(0);
@@ -27,8 +30,40 @@ export default function StadiumArenaScoreboardPage() {
   // Load and refresh court states
   const refreshCourts = async () => {
     try {
-      const data = await getCourts();
-      setCourts(data);
+      const list = await getTournaments({ status: 'live', publicOnly: true });
+      setAvailable(list);
+      const live = await loadCourts(list.filter((t) => !t.id.startsWith('tour-')).map((t) => t.id));
+      setCourts(
+        live.map((c: Court) => {
+          const tour = list.find((t) => t.id === c.tournamentId)!;
+          const current = c.games.at(-1);
+          const sets = c.games.slice(0, -1);
+          const setsA = sets.filter((g) => g.scoreA > g.scoreB).length;
+          return {
+            courtName: tour.nameVi + ' · Sân ' + c.court,
+            courtNumber: Number(c.court),
+            href: detailUrl(tour) + '/results',
+            status: 'in_progress' as const,
+            currentMatch: {
+              id: c.id,
+              courtNumber: Number(c.court),
+              courtInfo: c.court,
+              matchNumber: 0,
+              round: 0,
+              roundName: c.event + ' · ' + c.round,
+              stage: '',
+              teamA: c.teams[0],
+              teamB: c.teams[1],
+              currentScoreA: current?.scoreA || 0,
+              currentScoreB: current?.scoreB || 0,
+              setsA,
+              setsB: sets.length - setsA,
+              status: 'in_progress' as const,
+              version: 0,
+            },
+          };
+        })
+      );
     } catch {
       // Fallback
     }
@@ -36,6 +71,7 @@ export default function StadiumArenaScoreboardPage() {
 
   useEffect(() => {
     refreshCourts();
+    const poll = setInterval(refreshCourts, 5000);
 
     const handleUpdate = () => {
       refreshCourts();
@@ -61,6 +97,7 @@ export default function StadiumArenaScoreboardPage() {
       window.removeEventListener('storage', handleUpdate);
       window.removeEventListener('badminton_court_dispatcher_update', handleUpdate);
       clearInterval(clockInterval);
+      clearInterval(poll);
     };
   }, [locale]);
 
@@ -83,8 +120,6 @@ export default function StadiumArenaScoreboardPage() {
   };
 
   const activeCount = courts.filter((c) => c.status === 'in_progress').length;
-  const warmupCount = courts.filter((c) => c.status === 'warmup').length;
-  const availableCount = courts.filter((c) => c.status === 'available').length;
 
   return (
     <div className="min-h-screen bg-[#06080e] text-slate-100 flex flex-col font-sans select-none p-4 md:p-6 lg:p-8">
@@ -108,7 +143,7 @@ export default function StadiumArenaScoreboardPage() {
               </h1>
             </div>
             <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider mt-0.5">
-              Hệ Thống Màn Hình Tivi Trung Tâm • BWF Tournament Live Hub 2026
+              VT Badminton · Tỷ số trực tiếp
             </p>
           </div>
         </div>
@@ -119,18 +154,6 @@ export default function StadiumArenaScoreboardPage() {
             <span className="w-2 h-2 rounded-full bg-cyan-400" />
             <span className="text-slate-400">Đang đấu:</span>
             <span className="font-bold text-cyan-400 font-mono">{activeCount}</span>
-          </div>
-
-          <div className="px-3.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-amber-400" />
-            <span className="text-slate-400">Khởi động:</span>
-            <span className="font-bold text-amber-400 font-mono">{warmupCount}</span>
-          </div>
-
-          <div className="px-3.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span className="text-slate-400">Sân trống:</span>
-            <span className="font-bold text-emerald-400 font-mono">{availableCount}</span>
           </div>
 
           <div className="px-4 py-1.5 rounded-xl bg-slate-900/90 border border-cyan-500/30 text-cyan-400 text-xs font-mono font-bold flex items-center gap-2 shadow-sm">
@@ -152,6 +175,20 @@ export default function StadiumArenaScoreboardPage() {
 
       {/* Main Grid: All Arena Courts */}
       <main className="flex-1 my-auto py-6">
+        {courts.length === 0 && (
+          <p className="py-8 text-center">
+            {locale === 'vi' ? 'Chưa có trận đang thi đấu.' : 'No matches live.'}
+          </p>
+        )}
+        {available.map((t) => (
+          <Link
+            className="inline-flex p-3 mb-4 text-cyan-300"
+            key={t.id}
+            href={detailUrl(t) + '/results'}
+          >
+            {t.nameVi} →
+          </Link>
+        ))}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
           {courts.map((court) => {
             const match = court.currentMatch;
@@ -161,13 +198,13 @@ export default function StadiumArenaScoreboardPage() {
 
             return (
               <div
-                key={court.courtNumber}
+                key={match?.id}
                 className={`rounded-3xl border flex flex-col justify-between p-6 shadow-2xl transition-all relative overflow-hidden ${
                   isLive
                     ? 'bg-slate-900/95 border-slate-700/80 hover:border-cyan-500/50'
                     : isWarmup
-                    ? 'bg-slate-900/90 border-amber-500/40 hover:border-amber-400'
-                    : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+                      ? 'bg-slate-900/90 border-amber-500/40 hover:border-amber-400'
+                      : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
                 }`}
               >
                 {/* Court Top Bar */}
@@ -178,8 +215,8 @@ export default function StadiumArenaScoreboardPage() {
                         isLive
                           ? 'bg-cyan-400 animate-ping'
                           : isWarmup
-                          ? 'bg-amber-400 animate-pulse'
-                          : 'bg-emerald-400'
+                            ? 'bg-amber-400 animate-pulse'
+                            : 'bg-emerald-400'
                       }`}
                     />
                     <span className="font-black text-base text-white uppercase tracking-wider">
@@ -192,15 +229,11 @@ export default function StadiumArenaScoreboardPage() {
                       isLive
                         ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
                         : isWarmup
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                     }`}
                   >
-                    {isLive
-                      ? 'ĐANG THI ĐẤU'
-                      : isWarmup
-                      ? 'KHỞI ĐỘNG'
-                      : 'SÂN TRỐNG'}
+                    {isLive ? 'ĐANG THI ĐẤU' : isWarmup ? 'KHỞI ĐỘNG' : 'SÂN TRỐNG'}
                   </span>
                 </div>
 
@@ -210,7 +243,7 @@ export default function StadiumArenaScoreboardPage() {
                     /* LIVE MATCH VIEW */
                     <div className="space-y-4">
                       <div className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">
-                        {match.roundName} • Trận #{match.matchNumber}
+                        {match.roundName}
                       </div>
 
                       {/* Team A */}
@@ -305,7 +338,7 @@ export default function StadiumArenaScoreboardPage() {
                   </div>
 
                   <Link
-                    href={`/scoreboard/court/${court.courtNumber}`}
+                    href={court.href}
                     className="inline-flex items-center gap-1 text-xs font-bold text-cyan-400 hover:text-cyan-300 transition-colors"
                   >
                     <span>Toàn Sân</span>

@@ -1,0 +1,2 @@
+-- Superseded by sql/registration_reconciliation.sql (apply that migration after sql/athlete_checkout.sql).
+-- Safe to delete this placeholder file manually if desired.

@@ -1,5 +1,6 @@
 'use client';
 
+import Competition from '@/components/competition/Competition';
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import {
@@ -428,6 +429,7 @@ function CourtDispatcherContent() {
 }
 
 export default function CourtDispatcherPage() {
+  if (process.env.NEXT_PUBLIC_LEGACY_TOURNAMENT_TOOLS !== 'true') return <Competition dispatch />;
   return (
     <Suspense
       fallback={

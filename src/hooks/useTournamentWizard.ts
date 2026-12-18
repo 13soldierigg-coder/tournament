@@ -16,6 +16,10 @@ import { SCORING_PRESETS, GroupAdvancementRule } from '@/engine';
 import { SUPPORTED_BANKS } from '@/data/mockTournaments';
 import { EventFormState, TournamentWizardState } from '@/components/tournaments/wizard/types';
 
+function dateInVietnam(daysAhead = 0) {
+  return new Date(Date.now() + (daysAhead * 24 + 7) * 3600000).toISOString().slice(0, 10);
+}
+
 export function useTournamentWizard(): TournamentWizardState {
   const { locale } = useLanguage();
   const isEn = locale === 'en';
@@ -30,13 +34,15 @@ export function useTournamentWizard(): TournamentWizardState {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
 
   // Step 1: General Info
-  const [tournamentName, setTournamentName] = useState('Giải Cầu Lông Mùa Hè Mở Rộng 2026');
+  const [tournamentName, setTournamentName] = useState('Giải Cầu Lông Mở Rộng');
   const [organizer, setOrganizer] = useState(user?.clubName || 'Liên Đoàn Cầu Lông & Ban Tổ Chức');
   const [venue, setVenue] = useState('Nhà Thi Đấu Thể Thao Cầu Giấy');
-  const [startDate, setStartDate] = useState('2026-06-15');
-  const [endDate, setEndDate] = useState('2026-06-20');
+  const [startDate, setStartDate] = useState(() => dateInVietnam(14));
+  const [endDate, setEndDate] = useState(() => dateInVietnam(15));
   const [courtsCount, setCourtsCount] = useState(4);
-  const [description, setDescription] = useState('Giải đấu phong trào và bán chuyên quy mô toàn quốc.');
+  const [description, setDescription] = useState(
+    'Giải đấu phong trào và bán chuyên quy mô toàn quốc.'
+  );
 
   // Step 1: Contact & Prize Info
   const [totalPrizePool, setTotalPrizePool] = useState<number>(0);
@@ -48,9 +54,9 @@ export function useTournamentWizard(): TournamentWizardState {
 
   // Step 1: Bank Account Settings for VietQR
   const [bankId, setBankId] = useState('MB');
-  const [accountNumber, setAccountNumber] = useState('0988889999');
-  const [accountHolder, setAccountHolder] = useState('BAN TO CHUC GIAI CAU LONG');
-  const [branch, setBranch] = useState('Chi nhánh Hà Nội');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [accountHolder, setAccountHolder] = useState('');
+  const [branch, setBranch] = useState('');
 
   // Step 2, 3, 4: Events Configuration
   const [events, setEvents] = useState<EventFormState[]>([
@@ -131,7 +137,9 @@ export function useTournamentWizard(): TournamentWizardState {
 
         if (tour.prizeStructure && tour.prizeStructure.length > 0) {
           setPrizeFirst(tour.prizeStructure[0]?.rewardVi || tour.prizeStructure[0]?.rewardEn || '');
-          setPrizeSecond(tour.prizeStructure[1]?.rewardVi || tour.prizeStructure[1]?.rewardEn || '');
+          setPrizeSecond(
+            tour.prizeStructure[1]?.rewardVi || tour.prizeStructure[1]?.rewardEn || ''
+          );
           setPrizeThird(tour.prizeStructure[2]?.rewardVi || tour.prizeStructure[2]?.rewardEn || '');
         }
 
@@ -145,10 +153,13 @@ export function useTournamentWizard(): TournamentWizardState {
         if (tour.events && tour.events.length > 0) {
           setEvents(
             tour.events.map((ev, idx) => {
-              const savedFmt = ev.format || (ev.eventType === 'ms' || ev.eventType === 'ws' ? 'knockout' : 'group_knockout');
+              const savedFmt =
+                ev.format ||
+                (ev.eventType === 'ms' || ev.eventType === 'ws' ? 'knockout' : 'group_knockout');
               const savedGrpCount = ev.groupCount || 4;
               const savedAdvPerGrp = ev.advancingPerGroup || 2;
-              const savedAdvRule = (ev.advancementRule as GroupAdvancementRule) || 'best_runner_ups';
+              const savedAdvRule =
+                (ev.advancementRule as GroupAdvancementRule) || 'best_runner_ups';
               const savedKoMap = (ev.knockoutMapping as any) || 'cross_p1';
               const grpScoring = ev.stageConfigs?.group;
               const koScoring = ev.stageConfigs?.knockout;
@@ -163,6 +174,15 @@ export function useTournamentWizard(): TournamentWizardState {
                 name: ev.nameVi || ev.nameEn || `Nội dung ${idx + 1}`,
                 eventType: ev.eventType || 'md',
                 format: savedFmt,
+                pairingMode:
+                  ev.pairingMode ||
+                  ((ev.stageConfigs as Record<string, unknown> | undefined)?.pairing_mode as
+                    'fixed_pair' | 'draw_tiered' | undefined) ||
+                  'fixed_pair',
+                pairingPreset:
+                  ev.pairingPreset ||
+                  ((ev.stageConfigs as Record<string, unknown> | undefined)?.pairing_preset as
+                    string | undefined),
                 groupCount: savedGrpCount,
                 advancingPerGroup: savedAdvPerGrp,
                 advancementRule: savedAdvRule,
@@ -176,7 +196,7 @@ export function useTournamentWizard(): TournamentWizardState {
                 separateClubsR1: drawRules.separateClubsInKnockoutRound1 ?? true,
                 separateClubsGroups: drawRules.separateClubsInGroups ?? true,
                 bwfSeeding: drawRules.bwfSeedPlacement ?? true,
-                entryFee: ev.entryFee || 500000,
+                entryFee: ev.entryFee ?? 500000,
                 hasCustomPrizes: hasCustom,
                 prizeFirst: p1,
                 prizeSecond: p2,
@@ -256,6 +276,23 @@ export function useTournamentWizard(): TournamentWizardState {
   };
 
   const handleSaveTournament = async () => {
+    if (
+      !startDate ||
+      !endDate ||
+      startDate > endDate ||
+      (!isEditMode && startDate < dateInVietnam())
+    ) {
+      setSubmitResult({
+        success: false,
+        tournamentId: '',
+        slug: '',
+        eventsCreated: 0,
+        message: isEn
+          ? 'Check the tournament dates.'
+          : 'Kiểm tra ngày thi đấu. Giải mới cần bắt đầu từ hôm nay và kết thúc từ ngày khai mạc trở đi.',
+      });
+      return;
+    }
     setIsSubmitting(true);
     try {
       const payload: CreateTournamentInput = {
@@ -272,8 +309,18 @@ export function useTournamentWizard(): TournamentWizardState {
         contactEmail,
         prizeStructure: [
           { titleVi: 'Giải Nhất', titleEn: 'Champion', rewardVi: prizeFirst, rewardEn: prizeFirst },
-          { titleVi: 'Giải Nhì', titleEn: 'Runner-up', rewardVi: prizeSecond, rewardEn: prizeSecond },
-          { titleVi: 'Đồng Giải Ba', titleEn: 'Third Place', rewardVi: prizeThird, rewardEn: prizeThird },
+          {
+            titleVi: 'Giải Nhì',
+            titleEn: 'Runner-up',
+            rewardVi: prizeSecond,
+            rewardEn: prizeSecond,
+          },
+          {
+            titleVi: 'Đồng Giải Ba',
+            titleEn: 'Third Place',
+            rewardVi: prizeThird,
+            rewardEn: prizeThird,
+          },
         ],
         bankAccount: {
           bankId,
@@ -294,14 +341,14 @@ export function useTournamentWizard(): TournamentWizardState {
                 };
 
           const grpConfig =
-            ev.groupScoringPreset !== 'custom'
-              ? SCORING_PRESETS[ev.groupScoringPreset]
-              : koConfig;
+            ev.groupScoringPreset !== 'custom' ? SCORING_PRESETS[ev.groupScoringPreset] : koConfig;
 
           return {
             name: ev.name,
             eventType: ev.eventType,
             format: ev.format,
+            pairingMode: ev.pairingMode || 'fixed_pair',
+            pairingPreset: ev.pairingPreset,
             groupCount: ev.groupCount,
             advancingPerGroup: ev.advancingPerGroup,
             advancementRule: ev.advancementRule,
@@ -339,7 +386,7 @@ export function useTournamentWizard(): TournamentWizardState {
                   ]
                 : undefined,
             maxEntries: 16,
-            entryFee: ev.entryFee || 500000,
+            entryFee: ev.entryFee ?? 500000,
           } as CreateTournamentEventInput;
         }),
       };
@@ -353,13 +400,11 @@ export function useTournamentWizard(): TournamentWizardState {
       setSubmitResult(result);
     } catch {
       setSubmitResult({
-        success: true,
-        tournamentId: isEditMode ? (editSlug || 'mock-id') : 'mock-new-id',
-        slug: editSlug || 'mock-new-tournament',
-        eventsCreated: events.length,
-        message: isEditMode
-          ? 'Đã cập nhật thay đổi giải đấu thành công!'
-          : 'Đã tạo giải đấu thành công (Offline Mode)',
+        success: false,
+        tournamentId: '',
+        slug: editSlug || '',
+        eventsCreated: 0,
+        message: 'Không thể lưu giải đấu. Vui lòng kiểm tra kết nối rồi thử lại.',
       });
     } finally {
       setIsSubmitting(false);

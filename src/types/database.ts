@@ -6,22 +6,12 @@
 export type SportType = 'badminton';
 
 export type TournamentStatus =
-  | 'draft'
-  | 'registration_open'
-  | 'registration_closed'
-  | 'in_progress'
-  | 'completed'
-  | 'archived';
+  'draft' | 'registration_open' | 'registration_closed' | 'in_progress' | 'completed' | 'archived';
 
 export type EventType = 'ms' | 'ws' | 'md' | 'wd' | 'xd';
 export type EventFormat = 'group' | 'knockout' | 'group_knockout';
 
-export type RegistrationStatus =
-  | 'pending'
-  | 'approved'
-  | 'rejected'
-  | 'withdrawn'
-  | 'waitlisted';
+export type RegistrationStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'waitlisted';
 
 export type PaymentStatus = 'unpaid' | 'paid' | 'refunded' | 'waived';
 
@@ -46,9 +36,9 @@ export type AthleteSkillLevel = 'beginner' | 'intermediate' | 'advanced' | 'prof
 export type Gender = 'male' | 'female';
 
 // 1. ATHLETES
-export interface Athlete {
+export type Athlete = {
   id: string;
-  user_id: string;
+  user_id: string | null;
   full_name: string;
   display_name: string | null;
   email: string | null;
@@ -62,12 +52,12 @@ export interface Athlete {
   city: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 // 2. ORGANIZERS
-export interface Organizer {
+export type Organizer = {
   id: string;
-  user_id: string;
+  user_id: string | null;
   name: string;
   logo_url: string | null;
   description: string | null;
@@ -76,10 +66,10 @@ export interface Organizer {
   website: string | null;
   verified: boolean;
   created_at: string;
-}
+};
 
 // 3. TOURNAMENTS
-export interface Tournament {
+export type Tournament = {
   id: string;
   organizer_id: string | null;
   name: string;
@@ -99,10 +89,10 @@ export interface Tournament {
   timezone: string;
   created_at: string;
   updated_at: string;
-}
+};
 
 // 4. TOURNAMENT_EVENTS
-export interface TournamentEvent {
+export type TournamentEvent = {
   id: string;
   tournament_id: string;
   name: string;
@@ -112,10 +102,10 @@ export interface TournamentEvent {
   registration_fee: number;
   stage_configs: Record<string, unknown>;
   created_at: string;
-}
+};
 
 // 5. TOURNAMENT_REGISTRATIONS
-export interface TournamentRegistration {
+export type TournamentRegistration = {
   id: string;
   tournament_id: string;
   event_id: string;
@@ -132,13 +122,15 @@ export interface TournamentRegistration {
   waitlist_expires_at: string | null;
   notes: string | null;
   admin_notes: string | null;
+  pairing_tier?: string | null;
+  paired_entry_id?: string | null;
   registered_at: string;
   reviewed_at: string | null;
   reviewed_by: string | null;
-}
+};
 
 // 6. PARTNER_INVITES
-export interface PartnerInvite {
+export type PartnerInvite = {
   id: string;
   registration_id: string;
   token_hash: string;
@@ -146,21 +138,22 @@ export interface PartnerInvite {
   accepted_at: string | null;
   accepted_by: string | null;
   created_at: string;
-}
+};
 
 // 7. PAYMENT_PROOFS
-export interface PaymentProof {
+export type PaymentProof = {
   id: string;
   registration_id: string;
   storage_path: string;
   submitted_by: string;
   verified_at: string | null;
+  rejected_at: string | null;
   verified_by: string | null;
   created_at: string;
-}
+};
 
 // 8. TOURNAMENT_ENTRIES
-export interface TournamentEntry {
+export type TournamentEntry = {
   id: string;
   tournament_id: string;
   event_id: string;
@@ -171,39 +164,39 @@ export interface TournamentEntry {
   club: string | null;
   status: EntryStatus;
   created_at: string;
-}
+};
 
 // 9. TOURNAMENT_ENTRY_MEMBERS
-export interface TournamentEntryMember {
+export type TournamentEntryMember = {
   entry_id: string;
   athlete_id: string;
   member_order: 1 | 2;
-}
+};
 
 // 10. TOURNAMENT_GROUPS
-export interface TournamentGroup {
+export type TournamentGroup = {
   id: string;
   tournament_id: string;
   event_id: string;
   group_name: string;
-}
+};
 
 // 11. TOURNAMENT_GROUP_MEMBERS
-export interface TournamentGroupMember {
+export type TournamentGroupMember = {
   id: string;
   group_id: string;
   entry_id: string;
   seed_in_group: number;
-}
+};
 
 // GameScore structure inside game_scores JSONB
-export interface GameScore {
+export type GameScore = {
   scoreA: number;
   scoreB: number;
-}
+};
 
 // 12. TOURNAMENT_MATCHES
-export interface TournamentMatch {
+export type TournamentMatch = {
   id: string;
   tournament_id: string;
   event_id: string;
@@ -233,10 +226,10 @@ export interface TournamentMatch {
   version: number;
   result_request_id: string | null;
   updated_at: string;
-}
+};
 
 // 13. NOTIFICATIONS
-export interface Notification {
+export type Notification = {
   id: string;
   user_id: string;
   type: string;
@@ -245,10 +238,10 @@ export interface Notification {
   data: Record<string, unknown>;
   is_read: boolean;
   created_at: string;
-}
+};
 
 // 14. ATHLETE_STATS
-export interface AthleteStats {
+export type AthleteStats = {
   id: string;
   athlete_id: string;
   tournament_id: string;
@@ -261,47 +254,392 @@ export interface AthleteStats {
   points_won: number;
   points_lost: number;
   created_at: string;
-}
+};
 
 // 15. ACTIVITY_LOGS
-export interface ActivityLog {
+export type ActivityLog = {
   id: string;
   user_id: string | null;
   tournament_id: string | null;
   action: string;
   details: Record<string, unknown>;
   created_at: string;
-}
+};
 
 // 16. SYSTEM_SETTINGS
-export interface SystemSetting {
+export type SystemSetting = {
   key: string;
   value: Record<string, unknown>;
   updated_at: string;
-}
+};
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
-      athletes: { Row: Athlete; Insert: Partial<Athlete>; Update: Partial<Athlete>; Relationships: [] };
-      organizers: { Row: Organizer; Insert: Partial<Organizer>; Update: Partial<Organizer>; Relationships: [] };
-      tournaments: { Row: Tournament; Insert: Partial<Tournament>; Update: Partial<Tournament>; Relationships: [] };
-      tournament_events: { Row: TournamentEvent; Insert: Partial<TournamentEvent>; Update: Partial<TournamentEvent>; Relationships: [] };
-      tournament_registrations: { Row: TournamentRegistration; Insert: Partial<TournamentRegistration>; Update: Partial<TournamentRegistration>; Relationships: [] };
-      partner_invites: { Row: PartnerInvite; Insert: Partial<PartnerInvite>; Update: Partial<PartnerInvite>; Relationships: [] };
-      payment_proofs: { Row: PaymentProof; Insert: Partial<PaymentProof>; Update: Partial<PaymentProof>; Relationships: [] };
-      tournament_entries: { Row: TournamentEntry; Insert: Partial<TournamentEntry>; Update: Partial<TournamentEntry>; Relationships: [] };
-      tournament_entry_members: { Row: TournamentEntryMember; Insert: Partial<TournamentEntryMember>; Update: Partial<TournamentEntryMember>; Relationships: [] };
-      tournament_groups: { Row: TournamentGroup; Insert: Partial<TournamentGroup>; Update: Partial<TournamentGroup>; Relationships: [] };
-      tournament_group_members: { Row: TournamentGroupMember; Insert: Partial<TournamentGroupMember>; Update: Partial<TournamentGroupMember>; Relationships: [] };
-      tournament_matches: { Row: TournamentMatch; Insert: Partial<TournamentMatch>; Update: Partial<TournamentMatch>; Relationships: [] };
-      notifications: { Row: Notification; Insert: Partial<Notification>; Update: Partial<Notification>; Relationships: [] };
-      athlete_stats: { Row: AthleteStats; Insert: Partial<AthleteStats>; Update: Partial<AthleteStats>; Relationships: [] };
-      activity_logs: { Row: ActivityLog; Insert: Partial<ActivityLog>; Update: Partial<ActivityLog>; Relationships: [] };
-      system_settings: { Row: SystemSetting; Insert: Partial<SystemSetting>; Update: Partial<SystemSetting>; Relationships: [] };
+      vt_referees: {
+        Row: { court: number; tournament_id: string; user_id: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      athletes: {
+        Row: Athlete;
+        Insert: Partial<Athlete>;
+        Update: Partial<Athlete>;
+        Relationships: [];
+      };
+      organizers: {
+        Row: Organizer;
+        Insert: Partial<Organizer>;
+        Update: Partial<Organizer>;
+        Relationships: [];
+      };
+      tournaments: {
+        Row: Tournament;
+        Insert: Partial<Tournament>;
+        Update: Partial<Tournament>;
+        Relationships: [
+          {
+            foreignKeyName: 'tournaments_organizer_id_fkey';
+            columns: ['organizer_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizers';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tournament_events: {
+        Row: TournamentEvent;
+        Insert: Partial<TournamentEvent>;
+        Update: Partial<TournamentEvent>;
+        Relationships: [
+          {
+            foreignKeyName: 'tournament_events_tournament_id_fkey';
+            columns: ['tournament_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournaments';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tournament_registrations: {
+        Row: TournamentRegistration;
+        Insert: Partial<TournamentRegistration>;
+        Update: Partial<TournamentRegistration>;
+        Relationships: [
+          {
+            foreignKeyName: 'tournament_registrations_tournament_id_fkey';
+            columns: ['tournament_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournaments';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_registrations_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_events';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_registrations_athlete_id_fkey';
+            columns: ['athlete_id'];
+            isOneToOne: false;
+            referencedRelation: 'athletes';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_registrations_partner_id_fkey';
+            columns: ['partner_id'];
+            isOneToOne: false;
+            referencedRelation: 'athletes';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      partner_invites: {
+        Row: PartnerInvite;
+        Insert: Partial<PartnerInvite>;
+        Update: Partial<PartnerInvite>;
+        Relationships: [
+          {
+            foreignKeyName: 'partner_invites_registration_id_fkey';
+            columns: ['registration_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_registrations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      payment_proofs: {
+        Row: PaymentProof;
+        Insert: Partial<PaymentProof>;
+        Update: Partial<PaymentProof>;
+        Relationships: [
+          {
+            foreignKeyName: 'payment_proofs_registration_id_fkey';
+            columns: ['registration_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_registrations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tournament_entries: {
+        Row: TournamentEntry;
+        Insert: Partial<TournamentEntry>;
+        Update: Partial<TournamentEntry>;
+        Relationships: [
+          {
+            foreignKeyName: 'tournament_entries_tournament_id_fkey';
+            columns: ['tournament_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournaments';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_entries_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_events';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_entries_registration_id_fkey';
+            columns: ['registration_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_registrations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tournament_entry_members: {
+        Row: TournamentEntryMember;
+        Insert: Partial<TournamentEntryMember>;
+        Update: Partial<TournamentEntryMember>;
+        Relationships: [
+          {
+            foreignKeyName: 'tournament_entry_members_entry_id_fkey';
+            columns: ['entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_entries';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_entry_members_athlete_id_fkey';
+            columns: ['athlete_id'];
+            isOneToOne: false;
+            referencedRelation: 'athletes';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tournament_groups: {
+        Row: TournamentGroup;
+        Insert: Partial<TournamentGroup>;
+        Update: Partial<TournamentGroup>;
+        Relationships: [];
+      };
+      tournament_group_members: {
+        Row: TournamentGroupMember;
+        Insert: Partial<TournamentGroupMember>;
+        Update: Partial<TournamentGroupMember>;
+        Relationships: [];
+      };
+      tournament_matches: {
+        Row: TournamentMatch;
+        Insert: Partial<TournamentMatch>;
+        Update: Partial<TournamentMatch>;
+        Relationships: [
+          {
+            foreignKeyName: 'tournament_matches_tournament_id_fkey';
+            columns: ['tournament_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournaments';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_matches_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_events';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_matches_group_id_fkey';
+            columns: ['group_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_groups';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_matches_entry1_id_fkey';
+            columns: ['entry1_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_entries';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_matches_entry2_id_fkey';
+            columns: ['entry2_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_entries';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tournament_matches_winner_id_fkey';
+            columns: ['winner_id'];
+            isOneToOne: false;
+            referencedRelation: 'tournament_entries';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      notifications: {
+        Row: Notification;
+        Insert: Partial<Notification>;
+        Update: Partial<Notification>;
+        Relationships: [];
+      };
+      athlete_stats: {
+        Row: AthleteStats;
+        Insert: Partial<AthleteStats>;
+        Update: Partial<AthleteStats>;
+        Relationships: [];
+      };
+      activity_logs: {
+        Row: ActivityLog;
+        Insert: Partial<ActivityLog>;
+        Update: Partial<ActivityLog>;
+        Relationships: [];
+      };
+      system_settings: {
+        Row: SystemSetting;
+        Insert: Partial<SystemSetting>;
+        Update: Partial<SystemSetting>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
+      is_tournament_organizer: {
+        Args: { p_tournament_id: string };
+        Returns: boolean;
+      };
+      vt_compete: {
+        Args: { p_event: string; p_action: string; p_data: object };
+        Returns: undefined;
+      };
+      batch_schedule_vt_matches: {
+        Args: {
+          p_tournament: string;
+          p_items: { id: string; court: number; time: string; minutes: number }[];
+        };
+        Returns: {
+          success: boolean;
+          scheduled_count: number;
+        };
+      };
+      vt_athlete_rankings: {
+        Args: Record<string, never>;
+        Returns: {
+          name: string;
+          club: string;
+          tournaments: number;
+          played: number;
+          won: number;
+          gold: number;
+          silver: number;
+          bronze: number;
+        }[];
+      };
+      can_manage_tournament: {
+        Args: { p_tournament_id: string };
+        Returns: boolean;
+      };
+      athlete_checkout: {
+        Args: {
+          p_event: string;
+          p_name: string;
+          p_phone: string;
+          p_club: string;
+          p_partner: string | null;
+          p_fee: number;
+        };
+        Returns: {
+          id?: string;
+          state?: string;
+          ref?: string;
+          expires?: string | null;
+          team?: string;
+          fee?: number;
+          bank?: Record<string, unknown> | null;
+          success?: boolean;
+          code?: string;
+          message?: string;
+        };
+      };
+      submit_vt_receipt: {
+        Args: {
+          p_registration: string;
+          p_path: string;
+        };
+        Returns: boolean;
+      };
+      review_vt_registration: {
+        Args: {
+          p_registration: string;
+          p_paid: boolean;
+          p_note?: string | null;
+        };
+        Returns: {
+          success: boolean;
+          registration_id: string;
+          status: RegistrationStatus;
+          payment_status: PaymentStatus;
+          entry_id: string | null;
+          reviewed_at: string;
+          admin_notes: string | null;
+        };
+      };
+      add_manual_vt_entries: {
+        Args: {
+          p_event: string;
+          p_entries: {
+            athlete_name: string;
+            partner_name?: string | null;
+            club?: string | null;
+            phone?: string | null;
+            pairing_tier?: string | null;
+          }[];
+          p_settlement?: 'paid' | 'waived' | 'pending';
+          p_note?: string | null;
+        };
+        Returns: {
+          success: boolean;
+          inserted_count: number;
+          status: RegistrationStatus;
+          payment_status: PaymentStatus;
+          registration_ids: string[];
+        };
+      };
+      confirm_manual_vt_registration: {
+        Args: {
+          p_registration: string;
+          p_approve: boolean;
+          p_waive?: boolean;
+          p_note?: string | null;
+        };
+        Returns: {
+          success: boolean;
+          registration_id: string;
+          status: RegistrationStatus;
+          payment_status: PaymentStatus;
+          entry_id: string | null;
+          reviewed_at: string;
+          admin_notes: string | null;
+        };
+      };
       hold_registration_slot: {
         Args: {
           p_tournament_id: string;
@@ -360,6 +698,46 @@ export interface Database {
           version?: number;
         };
       };
+      configure_event_pairing: {
+        Args: {
+          p_event: string;
+          p_pairing_mode: 'fixed_pair' | 'draw_tiered';
+          p_pairing_preset?: string;
+          p_avoid_same_club?: boolean;
+        };
+        Returns: {
+          success: boolean;
+          stage_configs: Record<string, unknown>;
+        };
+      };
+      update_registration_tiers: {
+        Args: {
+          p_event: string;
+          p_assignments: { registration_id: string; pairing_tier: string | null }[];
+        };
+        Returns: {
+          success: boolean;
+          updated_count: number;
+        };
+      };
+      commit_tiered_pairs: {
+        Args: {
+          p_event: string;
+          p_pairs: { reg1_id: string; reg2_id: string }[];
+        };
+        Returns: {
+          success: boolean;
+          pairs_created: number;
+        };
+      };
+      reset_tiered_pairs: {
+        Args: {
+          p_event: string;
+        };
+        Returns: {
+          success: boolean;
+        };
+      };
       calculate_club_rankings: {
         Args: {
           p_tournament_id?: string | null;
@@ -377,5 +755,4 @@ export interface Database {
     };
     Enums: Record<string, never>;
   };
-}
-
+};

@@ -15,7 +15,7 @@ import {
 import { useLanguage } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { MOCK_TOURNAMENTS, MockTournament } from '@/data/mockTournaments';
-import { getCustomTournaments } from '@/lib/services/tournamentService';
+import { getTournaments } from '@/lib/services/tournamentService';
 
 function RegisterIndexContent() {
   const { t, locale } = useLanguage();
@@ -26,7 +26,9 @@ function RegisterIndexContent() {
   const [customTournaments, setCustomTournaments] = useState<MockTournament[]>([]);
 
   useEffect(() => {
-    setCustomTournaments(getCustomTournaments());
+    void getTournaments({ publicOnly: true, status: 'upcoming' })
+      .then(setCustomTournaments)
+      .catch(() => setCustomTournaments([]));
   }, []);
 
   // Kết hợp các giải đấu tự tạo (ưu tiên đứng trước) cùng các giải đấu mẫu
@@ -101,7 +103,9 @@ function RegisterIndexContent() {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span>{tour.startDate} → {tour.endDate}</span>
+                    <span>
+                      {tour.startDate} → {tour.endDate}
+                    </span>
                   </div>
                 </div>
               </div>

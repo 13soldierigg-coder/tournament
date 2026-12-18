@@ -42,6 +42,15 @@ describe('DrawHeader', () => {
         setDrawMode={() => {}}
         teamCount={8}
         setTeamCount={() => {}}
+        separateClubs={false}
+        setSeparateClubs={() => {}}
+        activeTab="group_knockout"
+        setActiveTab={() => {}}
+        isPublishing={false}
+        isPublished={false}
+        onTogglePublish={() => {}}
+        onShuffleUnseeded={() => {}}
+        entriesCount={0}
       />
     );
     expect(screen.getByText('Giải đấu đang bốc thăm:')).toBeInTheDocument();

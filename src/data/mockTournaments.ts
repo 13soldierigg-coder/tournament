@@ -14,6 +14,9 @@ export interface MockEvent {
   currentEntries: number;
   entryFee: number; // in VND
   format?: 'knockout' | 'group_knockout' | 'round_robin';
+  pairingMode?: 'fixed_pair' | 'draw_tiered';
+  pairingPreset?: string;
+  avoidSameClub?: boolean;
   groupCount?: number;
   advancingPerGroup?: number;
   advancementRule?: string;
@@ -51,6 +54,7 @@ export interface MockLiveMatch {
 
 export interface MockTournament {
   id: string;
+  bannerUrl?: string;
   slug: string;
   nameVi: string;
   nameEn: string;

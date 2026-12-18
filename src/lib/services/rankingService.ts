@@ -1,11 +1,6 @@
 import { createClient } from '@/lib/supabase/client';
 import { isSupabaseConfigured } from './tournamentService';
-import {
-  MOCK_CLUB_RANKINGS,
-  MOCK_ATHLETE_RANKINGS,
-  MockClubRanking,
-  MockAthleteRanking,
-} from '@/data/mockTournaments';
+import { MOCK_CLUB_RANKINGS, MockClubRanking, MockAthleteRanking } from '@/data/mockTournaments';
 
 /**
  * Lấy bảng tổng sắp CLB toàn đoàn (gọi RPC calculate_club_rankings hoặc trả về mock)
@@ -44,5 +39,20 @@ export async function getClubRankings(tournamentId?: string): Promise<MockClubRa
  * Lấy danh sách thành tích sự nghiệp VĐV
  */
 export async function getAthleteRankings(): Promise<MockAthleteRanking[]> {
-  return MOCK_ATHLETE_RANKINGS;
+  if (!isSupabaseConfigured()) return [];
+  const { data, error } = await createClient().rpc('vt_athlete_rankings', {});
+  if (error || !data) return [];
+  return data.map((r, i) => ({
+    rank: i + 1,
+    name: r.name,
+    clubVi: r.club,
+    clubEn: r.club,
+    tournamentsCount: r.tournaments,
+    matchesWon: r.won,
+    matchesPlayed: r.played,
+    winRate: r.played ? Math.round((100 * r.won) / r.played) : 0,
+    goldMedals: r.gold,
+    silverMedals: r.silver,
+    bronzeMedals: r.bronze,
+  }));
 }

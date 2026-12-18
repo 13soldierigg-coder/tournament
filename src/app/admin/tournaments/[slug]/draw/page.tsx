@@ -1,5 +1,6 @@
 'use client';
 
+import Competition from '@/components/competition/Competition';
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -1165,6 +1166,7 @@ function OrganizerDrawContent() {
 }
 
 export default function OrganizerDrawPrototype() {
+  if (process.env.NEXT_PUBLIC_LEGACY_TOURNAMENT_TOOLS !== 'true') return <Competition  />;
   return (
     <Suspense
       fallback={

@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Radio,
   ArrowLeft,
+  ArrowRight,
   Mail,
   Lock,
   Building,
@@ -19,26 +20,34 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useAuth } from '@/lib/context/AuthContext';
-import { DEMO_ACCOUNTS } from '@/lib/services/authService';
+import { isDemoAuthEnabled } from '@/lib/services/authService';
 import { useLanguage } from '@/i18n';
-import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { PublicLayout } from '@/components/home/PublicLayout';
+import base from '@/components/home/home.module.css';
+import s from '@/components/auth/auth.module.css';
 import { UserRole } from '@/types/auth';
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get('redirect') || '/admin/tournaments';
+  const rawRedirect = searchParams.get('redirect') || '/admin/tournaments';
+  const redirectUrl =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+      ? rawRedirect
+      : '/admin/tournaments';
 
   const { loginWithRole, loginWithEmail, loginWithCourtPin } = useAuth();
   const { locale } = useLanguage();
   const isEn = locale === 'en';
 
-  const isDev = process.env.NODE_ENV === 'development';
-  const [activeTab, setActiveTab] = useState<'demo' | 'email' | 'referee'>(isDev ? 'demo' : 'email');
+  const isDev = isDemoAuthEnabled();
+  const [activeTab, setActiveTab] = useState<'demo' | 'email' | 'referee'>(
+    isDev ? 'demo' : 'email'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [courtNumber, setCourtNumber] = useState(1);
-  const [courtPin, setCourtPin] = useState('1234');
+  const [courtPin, setCourtPin] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -58,342 +67,393 @@ function LoginForm() {
     const res = await loginWithEmail(email, password);
 
     if (res.success) {
-      // Do not set isSubmitting(false) here. Next.js router.push takes a moment to fetch the RSC payload.
-      // Keeping it true ensures the loading spinner remains visible until the new page renders.
-      router.push(redirectUrl);
+      const role = res.role;
+      if (!searchParams.get('redirect') && role !== 'admin' && role !== 'organizer') {
+        window.location.assign('/');
+        return;
+      }
+      if (
+        redirectUrl.startsWith('/admin') &&
+        !/^\/admin\/tournaments\/[^/]+\/dispatch(?:[/?]|$)/.test(redirectUrl) &&
+        role !== 'organizer' &&
+        role !== 'admin'
+      ) {
+        setIsSubmitting(false);
+        setErrorMessage(
+          isEn
+            ? 'This account does not have Organizer or Admin permissions yet.'
+            : 'Tài khoản này chưa được cấp quyền Ban Tổ Chức hoặc Quản Trị Viên.'
+        );
+        return;
+      }
+      setTimeout(() => setIsSubmitting(false), 5000);
+      window.location.assign(redirectUrl);
     } else {
       setIsSubmitting(false);
       setErrorMessage(res.error || (isEn ? 'Login failed' : 'Đăng nhập thất bại'));
     }
   };
 
-  const handleRefereePinSubmit = (e: React.FormEvent) => {
+  const handleRefereePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
     setIsSubmitting(true);
-    const res = loginWithCourtPin(courtNumber, courtPin);
+    const res = await loginWithCourtPin(courtNumber, courtPin);
     if (res.success) {
       router.push(`/scoreboard/court/${courtNumber}`);
     } else {
       setIsSubmitting(false);
-      setErrorMessage(res.error || 'Mã PIN sân không đúng');
+      setErrorMessage(res.error || (isEn ? 'Invalid court PIN' : 'Mã PIN sân không đúng'));
     }
   };
 
   return (
-    <div className="w-full max-w-lg space-y-8">
-      {/* Header Info */}
-      <div className="text-center space-y-2">
-        <div className="inline-flex p-3 rounded-2xl bg-gradient-to-tr from-cyan-500/20 to-emerald-500/20 border border-cyan-500/30 text-cyan-400 mb-2 shadow-lg shadow-cyan-500/10">
-          <Trophy className="w-8 h-8" />
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-          {isEn ? 'Tournament Admin Portal' : 'Cổng Quản Trị & Vận Hành Giải'}
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-          {isEn
-            ? 'Sign in to manage your tournaments, configure VietQR fees, dispatch courts, and oversee live matches'
-            : 'Đăng nhập để quản lý giải đấu của bạn, cấu hình thu phí VietQR, điều phối sân và giám sát trận đấu'}
-        </p>
+    <div className={base.wrap}>
+      <div className={s.backRow}>
+        <Link href="/" className={s.backLink}>
+          <ArrowLeft />
+          {isEn ? 'Back to Public Home' : 'Quay lại Trang chủ'}
+        </Link>
       </div>
 
-      {/* Main Card */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl backdrop-blur space-y-6">
-        {/* Tab Selection */}
-        <div className={`grid ${isDev ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-xs font-bold`}>
-          {isDev && (
+      <div className={s.split}>
+        <section className={s.brandPanel}>
+          <div>
+            <div className={s.brandTitleRow}>
+              <div className={s.brandMark}>
+                <Trophy />
+              </div>
+              <h1>{isEn ? 'Tournament Operations Portal' : 'Cổng Quản Trị & Vận Hành Giải'}</h1>
+            </div>
+            <p className={s.brandLead}>
+              {isEn
+                ? 'Sign in to organize tournaments, review VietQR payment receipts, draw brackets, and coordinate courts.'
+                : 'Đăng nhập để tạo giải đấu, đối soát biên lai VietQR, bốc thăm chia bảng và điều phối sân thi đấu.'}
+            </p>
+          </div>
+
+          <ul className={s.featureList}>
+            <li>
+              <CheckCircle2 />
+              <span>
+                {isEn
+                  ? 'Verify athlete registrations and VietQR receipts in real time.'
+                  : 'Đối soát hồ sơ VĐV và biên lai chuyển khoản VietQR tập trung.'}
+              </span>
+            </li>
+            <li>
+              <CheckCircle2 />
+              <span>
+                {isEn
+                  ? 'Generate BWF-aligned knockout brackets and group standings automatically.'
+                  : 'Bốc thăm tách CLB, chia bảng vòng tròn hoặc loại trực tiếp tự động.'}
+              </span>
+            </li>
+            <li>
+              <CheckCircle2 />
+              <span>
+                {isEn
+                  ? 'Assign matches to courts with dedicated court PIN codes for umpires.'
+                  : 'Cấp mã PIN riêng từng sân giúp trọng tài chấm điểm trực tiếp.'}
+              </span>
+            </li>
+          </ul>
+        </section>
+
+        <section className={s.formPanel}>
+          <div className={s.formHeading}>
+            <h2>{isEn ? 'Sign In' : 'Đăng nhập tài khoản'}</h2>
+            <p>
+              {isEn
+                ? 'Choose email credentials or a court PIN assigned by the organizer.'
+                : 'Chọn đăng nhập bằng email tài khoản hoặc mã PIN sân của trọng tài.'}
+            </p>
+          </div>
+
+          <div className={s.tabBar} data-cols={isDev ? '3' : '2'} role="tablist">
+            {isDev && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'demo'}
+                onClick={() => {
+                  setActiveTab('demo');
+                  setErrorMessage('');
+                }}
+                className={s.tabBtn}
+              >
+                <Sparkles />
+                <span>{isEn ? '1-Click Test' : 'Test 1-Click'}</span>
+              </button>
+            )}
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'email'}
               onClick={() => {
-                setActiveTab('demo');
+                setActiveTab('email');
                 setErrorMessage('');
               }}
-              className={`py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'demo'
-                  ? 'bg-cyan-500 text-slate-950 shadow-md'
-                  : 'text-slate-400 hover:text-white'
-              }`}
+              className={s.tabBtn}
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{isEn ? '1-Click Test' : 'Test 1-Click'}</span>
+              <Mail />
+              <span>{isEn ? 'Email / Password' : 'Email / Mật khẩu'}</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('email');
-              setErrorMessage('');
-            }}
-            className={`py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-              activeTab === 'email'
-                ? 'bg-cyan-500 text-slate-950 shadow-md'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Mail className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Email / BTC' : 'Email / Mật khẩu'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('referee');
-              setErrorMessage('');
-            }}
-            className={`py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-              activeTab === 'referee'
-                ? 'bg-amber-500 text-slate-950 shadow-md'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Radio className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Court PIN' : 'PIN Sân Trọng Tài'}</span>
-          </button>
-        </div>
-
-        {/* Error Notification */}
-        {errorMessage && (
-          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        {/* TAB 1: 1-CLICK DEMO ACCOUNTS (DEV ONLY) */}
-        {isDev && activeTab === 'demo' && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            <div className="text-xs text-slate-400 font-medium">
-              {isEn
-                ? 'Select a pre-configured role to immediately experience full platform administrative features:'
-                : 'Chọn nhanh vai trò mẫu để trải nghiệm ngay lập tức các tính năng quản trị chuyên sâu:'}
-            </div>
-
-            <div className="space-y-3">
-              {/* BTC CLB Account */}
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('organizer')}
-                className="w-full p-4 rounded-2xl bg-slate-950/80 hover:bg-slate-950 border border-emerald-500/40 hover:border-emerald-400 text-left transition-all group flex items-center justify-between"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black text-sm shrink-0 border border-emerald-500/30">
-                    <Building className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors">
-                        Nguyễn Văn Hùng
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                        Ban Tổ Chức
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-400">CLB Cầu Lông Đống Đa - Hà Nội</div>
-                    <div className="text-[10px] text-slate-500 font-mono">btc@badminton.vn</div>
-                  </div>
-                </div>
-                <div className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold shrink-0 opacity-90 group-hover:opacity-100 group-hover:scale-105 transition-all">
-                  Vào Ngay →
-                </div>
-              </button>
-
-              {/* Referee Account */}
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('referee')}
-                className="w-full p-4 rounded-2xl bg-slate-950/80 hover:bg-slate-950 border border-amber-500/40 hover:border-amber-400 text-left transition-all group flex items-center justify-between"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-black text-sm shrink-0 border border-amber-500/30">
-                    <Radio className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-white group-hover:text-amber-300 transition-colors">
-                        Trần Đình Toàn
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                        Trọng Tài BWF
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-400">Tổ Trọng Tài Quốc Gia (Sân 1, 2, 3, 4)</div>
-                    <div className="text-[10px] text-slate-500 font-mono">referee@bwf.org</div>
-                  </div>
-                </div>
-                <div className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold shrink-0 opacity-90 group-hover:opacity-100 group-hover:scale-105 transition-all">
-                  Vào Ngay →
-                </div>
-              </button>
-
-              {/* Super Admin Account */}
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('admin')}
-                className="w-full p-4 rounded-2xl bg-slate-950/80 hover:bg-slate-950 border border-purple-500/40 hover:border-purple-400 text-left transition-all group flex items-center justify-between"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center font-black text-sm shrink-0 border border-purple-500/30">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-white group-hover:text-purple-300 transition-colors">
-                        Ban Quản Trị Hệ Thống
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-purple-500/20 text-purple-300 border border-purple-500/40">
-                        Super Admin
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-400">Quản trị toàn bộ giải & tài khoản</div>
-                    <div className="text-[10px] text-slate-500 font-mono">admin@badminton.vn</div>
-                  </div>
-                </div>
-                <div className="px-3 py-1.5 rounded-xl bg-purple-500 text-slate-950 text-xs font-bold shrink-0 opacity-90 group-hover:opacity-100 group-hover:scale-105 transition-all">
-                  Vào Ngay →
-                </div>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: EMAIL & PASSWORD FORM */}
-        {activeTab === 'email' && (
-          <form onSubmit={handleEmailSubmit} className="space-y-4 animate-in fade-in duration-200">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-cyan-400" />
-                {isEn ? 'Email Address' : 'Địa Chỉ Email Ban Tổ Chức'}
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="btc@clbcauchuyen.vn"
-                className="w-full px-4 py-3 bg-slate-950 border border-slate-800 focus:border-cyan-500 rounded-xl text-xs text-white placeholder-slate-500 outline-none transition-colors"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-cyan-400" />
-                  {isEn ? 'Password' : 'Mật Khẩu'}
-                </label>
-                <span className="text-[10px] text-slate-500 font-medium">
-                  {isEn ? 'Any password for test' : 'Nhập tùy ý ở chế độ test'}
-                </span>
-              </div>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-3 bg-slate-950 border border-slate-800 focus:border-cyan-500 rounded-xl text-xs text-white placeholder-slate-500 outline-none transition-colors"
-              />
-            </div>
-
             <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full py-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition-all active:scale-95 disabled:opacity-50"
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'referee'}
+              onClick={() => {
+                setActiveTab('referee');
+                setErrorMessage('');
+              }}
+              className={s.tabBtn}
             >
-              {isSubmitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <LogIn className="w-4 h-4" />
-              )}
-              {isEn ? 'Sign In to Dashboard' : 'Đăng Nhập Vào Bàn Quản Trị'}
+              <Radio />
+              <span>{isEn ? 'Court PIN' : 'PIN Sân Trọng Tài'}</span>
             </button>
-          </form>
-        )}
+          </div>
 
-        {/* TAB 3: REFEREE COURT PIN */}
-        {activeTab === 'referee' && (
-          <form onSubmit={handleRefereePinSubmit} className="space-y-4 animate-in fade-in duration-200">
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 leading-relaxed">
-              Trọng tài tại nhà thi đấu chỉ cần chọn số sân và nhập mã PIN do Ban Tổ Chức cấp để bắt đầu chấm điểm trực tiếp mà không cần đăng ký tài khoản.
+          {errorMessage && (
+            <div className={s.alertError} role="alert">
+              <AlertCircle />
+              <span>{errorMessage}</span>
             </div>
+          )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                  <Radio className="w-3.5 h-3.5 text-amber-400" />
-                  Số Sân Thi Đấu
-                </label>
-                <select
-                  value={courtNumber}
-                  onChange={(e) => setCourtNumber(Number(e.target.value))}
-                  className="w-full px-3 py-3 bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-xl text-xs text-white outline-none"
+          {isDev && activeTab === 'demo' && (
+            <div className={s.formStack}>
+              <p className={s.demoIntro}>
+                {isEn
+                  ? 'Select a sample role in local preview mode to explore administrative screens:'
+                  : 'Chọn nhanh vai trò mẫu ở chế độ thử nghiệm để kiểm tra luồng điều hành:'}
+              </p>
+
+              <div className={s.demoList}>
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('organizer')}
+                  className={s.demoBtn}
                 >
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                    <option key={n} value={n}>
-                      Sân {n}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div className={s.demoLeft}>
+                    <div className={s.demoIcon} data-role="organizer">
+                      <Building />
+                    </div>
+                    <div className={s.demoInfo}>
+                      <div className={s.demoNameRow}>
+                        <strong>Nguyễn Văn Hùng</strong>
+                        <span className={s.rolePill} data-role="organizer">
+                          Ban Tổ Chức
+                        </span>
+                      </div>
+                      <div className={s.demoSub}>CLB Cầu Lông Đống Đa - Hà Nội</div>
+                      <div className={s.demoEmail}>btc@badminton.vn</div>
+                    </div>
+                  </div>
+                  <span className={s.demoAction}>
+                    {isEn ? 'Enter' : 'Vào ngay'}
+                    <ArrowRight />
+                  </span>
+                </button>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-                  Mã PIN Sân
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('referee')}
+                  className={s.demoBtn}
+                >
+                  <div className={s.demoLeft}>
+                    <div className={s.demoIcon} data-role="referee">
+                      <Radio />
+                    </div>
+                    <div className={s.demoInfo}>
+                      <div className={s.demoNameRow}>
+                        <strong>Trần Đình Toàn</strong>
+                        <span className={s.rolePill} data-role="referee">
+                          Trọng Tài BWF
+                        </span>
+                      </div>
+                      <div className={s.demoSub}>Tổ Trọng Tài Quốc Gia (Sân 1–4)</div>
+                      <div className={s.demoEmail}>referee@bwf.org</div>
+                    </div>
+                  </div>
+                  <span className={s.demoAction}>
+                    {isEn ? 'Enter' : 'Vào ngay'}
+                    <ArrowRight />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleQuickLogin('admin')}
+                  className={s.demoBtn}
+                >
+                  <div className={s.demoLeft}>
+                    <div className={s.demoIcon} data-role="admin">
+                      <ShieldCheck />
+                    </div>
+                    <div className={s.demoInfo}>
+                      <div className={s.demoNameRow}>
+                        <strong>Ban Quản Trị Hệ Thống</strong>
+                        <span className={s.rolePill} data-role="admin">
+                          Super Admin
+                        </span>
+                      </div>
+                      <div className={s.demoSub}>Quản trị toàn bộ giải & tài khoản</div>
+                      <div className={s.demoEmail}>admin@badminton.vn</div>
+                    </div>
+                  </div>
+                  <span className={s.demoAction}>
+                    {isEn ? 'Enter' : 'Vào ngay'}
+                    <ArrowRight />
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'email' && (
+            <form onSubmit={handleEmailSubmit} className={s.formStack}>
+              <div className={s.field}>
+                <label htmlFor="login-email" className={s.label}>
+                  <Mail />
+                  {isEn ? 'Email Address' : 'Địa chỉ Email'}
                 </label>
                 <input
-                  type="password"
-                  maxLength={6}
-                  value={courtPin}
-                  onChange={(e) => setCourtPin(e.target.value)}
-                  placeholder="1234"
-                  className="w-full px-3 py-3 bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-xl text-xs text-white text-center font-mono tracking-widest outline-none"
+                  id="login-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="btc@clbcaulong.vn"
+                  className={s.input}
                 />
               </div>
-            </div>
 
-            <button
-              type="submit"
-              className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition-all active:scale-95"
-            >
-              <Radio className="w-4 h-4" />
-              Mở Bảng Chấm Điểm Sân {courtNumber}
-            </button>
-          </form>
-        )}
+              <div className={s.field}>
+                <div className={s.labelRow}>
+                  <label htmlFor="login-password" className={s.label}>
+                    <Lock />
+                    {isEn ? 'Password' : 'Mật khẩu'}
+                  </label>
+                  {isDev && (
+                    <span className={s.labelNote}>
+                      {isEn ? 'Any password for test mode' : 'Tùy ý ở chế độ test'}
+                    </span>
+                  )}
+                </div>
+                <input
+                  id="login-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className={s.input}
+                />
+              </div>
 
-        {/* Footer info & registration link */}
-        <div className="pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <span className="text-slate-400">
-            {isEn ? "Don't have an Organizer account?" : 'Chưa có tài khoản Ban Tổ Chức?'}
-          </span>
-          <Link
-            href="/register/organizer"
-            className="text-cyan-400 hover:text-cyan-300 font-bold transition-colors"
-          >
-            {isEn ? 'Register Club Account →' : 'Đăng Ký Tài Khoản Mới →'}
-          </Link>
-        </div>
-      </div>
+              <button type="submit" disabled={isSubmitting} className={s.submitBtn}>
+                {isSubmitting ? <Loader2 className="animate-spin" /> : <LogIn />}
+                {isEn ? 'Sign In' : 'Đăng Nhập Hệ Thống'}
+              </button>
+            </form>
+          )}
 
-      {/* Back button & Language */}
-      <div className="flex items-center justify-between px-2">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-white transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          {isEn ? 'Back to Public Home' : 'Quay lại Trang Chủ'}
-        </Link>
-        <LanguageSwitcher />
+          {activeTab === 'referee' && (
+            <form onSubmit={handleRefereePinSubmit} className={s.formStack}>
+              <div className={s.alertInfo}>
+                <Radio />
+                <span>
+                  {isEn
+                    ? 'Court umpires select the assigned court number and enter the PIN issued by the organizer.'
+                    : 'Trọng tài tại sân chọn đúng số sân và nhập mã PIN do Ban Tổ Chức cấp để bắt đầu chấm điểm trực tiếp.'}
+                </span>
+              </div>
+
+              <div className={s.row2}>
+                <div className={s.field}>
+                  <label htmlFor="court-number" className={s.label}>
+                    <Radio />
+                    {isEn ? 'Court Number' : 'Số sân thi đấu'}
+                  </label>
+                  <select
+                    id="court-number"
+                    value={courtNumber}
+                    onChange={(e) => setCourtNumber(Number(e.target.value))}
+                    className={s.select}
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                      <option key={n} value={n}>
+                        {isEn ? `Court ${n}` : `Sân ${n}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className={s.field}>
+                  <label htmlFor="court-pin" className={s.label}>
+                    <KeyRound />
+                    {isEn ? 'Court PIN' : 'Mã PIN sân'}
+                  </label>
+                  <input
+                    id="court-pin"
+                    type="password"
+                    maxLength={6}
+                    value={courtPin}
+                    onChange={(e) => setCourtPin(e.target.value)}
+                    placeholder="1234"
+                    className={`${s.input} ${s.pinInput}`}
+                  />
+                </div>
+              </div>
+
+              <button type="submit" disabled={isSubmitting} className={s.navyBtn}>
+                <Radio />
+                {isEn
+                  ? `Open Court ${courtNumber} Scoreboard`
+                  : `Mở Bảng Chấm Điểm Sân ${courtNumber}`}
+              </button>
+            </form>
+          )}
+
+          <div className={s.footerSwitch}>
+            <span>
+              {isEn ? "Don't have an Organizer account?" : 'Chưa có tài khoản Ban Tổ Chức?'}
+            </span>
+            <Link href="/register/organizer" className={s.switchLink}>
+              {isEn ? 'Register Club Account' : 'Đăng ký tài khoản mới'}
+              <ArrowRight />
+            </Link>
+          </div>
+        </section>
       </div>
     </div>
   );
 }
 
 export default function LoginPage() {
+  const router = useRouter();
+
   return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100 flex flex-col items-center justify-center p-4 selection:bg-cyan-500 selection:text-black">
-      <Suspense fallback={<Loader2 className="w-8 h-8 animate-spin text-cyan-400" />}>
-        <LoginForm />
-      </Suspense>
-    </div>
+    <PublicLayout activeNav="none" onLive={() => router.push('/scoreboard')}>
+      <main className={s.canvas}>
+        <Suspense
+          fallback={
+            <div className={base.wrap}>
+              <div className={s.guardWrap}>
+                <div className={s.guardCard}>
+                  <div className={s.skeletonCard}>
+                    <div className={s.skeletonLine} data-size="lg" />
+                    <div className={s.skeletonLine} data-size="md" />
+                    <div className={s.skeletonLine} data-size="btn" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+        >
+          <LoginForm />
+        </Suspense>
+      </main>
+    </PublicLayout>
   );
 }
