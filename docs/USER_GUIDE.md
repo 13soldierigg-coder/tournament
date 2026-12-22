@@ -108,6 +108,9 @@ Trên tab **Hồ sơ & Đối soát**, BTC có thể:
   2. Kiểm tra đối chiếu số tiền và mã chuyển khoản trong sao kê ngân hàng thực tế của BTC.
   3. Bấm **Xác nhận tiền về** (hoặc **Duyệt đăng ký** với nội dung miễn phí): hệ thống khóa dòng nội dung & hồ sơ, đánh dấu `paid`/`waived` + `approved` trong cùng giao dịch. Với đôi cố định và nội dung đơn, đội/VĐV tự động được tạo ở `tournament_entries`. Với nội dung **Chia trình ghép cặp**, VĐV vào danh sách chờ phân giỏ ở tab **Chia trình & Ghép cặp**.
   4. Bấm **Từ chối**: chọn mẫu lý do nhanh hoặc tự nhập (tối thiểu 4 ký tự) để VĐV nắm hướng xử lý.
+- **Sửa & Xóa VĐV đã đăng ký** _(có trên cả tab Hồ sơ & Đối soát và tab Chia trình & Ghép cặp)_:
+  - Bấm **Sửa** trên dòng bất kỳ để chỉnh họ tên VĐV (hoặc cả hai VĐV nếu là đôi cố định), câu lạc bộ, số điện thoại, ghi chú BTC, hạng trình (`A/B/C/D`, `Nam/Nữ`) hoặc chuyển nội dung thi đấu (khi nội dung chưa bốc thăm bảng và VĐV chưa chốt cặp). Nếu VĐV đã có cặp hoặc đã đưa vào danh sách thi đấu, tên và CLB được tự động đồng bộ sang `tournament_entries`.
+  - Bấm **Xóa** rồi xác nhận để gỡ hồ sơ và đội thi đấu tương ứng. Với VĐV đã chốt thành đôi trong **Chia trình & Ghép cặp** (khi chưa bốc thăm bảng), hệ thống tự động tách cặp đó để người đánh cặp còn lại quay về danh sách chờ ghép an toàn. Khi nội dung đã bốc thăm chia bảng/nhánh đấu, thao tác xóa VĐV đang thi đấu được khóa (`DRAW_LOCKED`) để bảo toàn sơ đồ trận.
 - Bấm **Tải CSV** ở góc trên phải để xuất toàn bộ bảng đang lọc ra tệp Excel/CSV (`UTF-8 BOM`).
 
 ### 4.3. Thêm VĐV / Đội thủ công & Dán hàng loạt từ Zalo / Excel (`?add=1`)
@@ -248,4 +251,5 @@ Khi khởi tạo hoặc nâng cấp cơ sở dữ liệu Supabase từ đầu, c
 6. [manual_entry_management.sql](../sql/manual_entry_management.sql) — `add_manual_vt_entries` và `confirm_manual_vt_registration`.
 7. [tiered_pairing_draw.sql](../sql/tiered_pairing_draw.sql) — cột `pairing_tier`, `paired_entry_id`, cập nhật luồng cá nhân hóa và 4 RPC `configure_event_pairing`, `update_registration_tiers`, `commit_tiered_pairs`, `reset_tiered_pairs`.
 8. [auto_schedule_matches.sql](../sql/auto_schedule_matches.sql) — RPC `batch_schedule_vt_matches` lưu đồng loạt giờ & sân tự động một cách nguyên tử, chặn trùng sân và trùng VĐV toàn giải.
-9. _(Chỉ khi cần tạo cấu trúc `court_pins` / auth trigger local)_: [auth_setup.sql](../sql/auth_setup.sql).
+9. [manage_vt_registrations.sql](../sql/manage_vt_registrations.sql) — các RPC `update_vt_registration` và `delete_vt_registration` cho phép BTC sửa thông tin / chuyển nội dung hoặc xóa VĐV đã đăng ký một cách giao dịch, đồng bộ `athletes` & `tournament_entries` và chặn xóa sau khi đã bốc thăm bảng.
+10. _(Chỉ khi cần tạo cấu trúc `court_pins` / auth trigger local)_: [auth_setup.sql](../sql/auth_setup.sql).

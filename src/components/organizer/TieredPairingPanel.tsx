@@ -9,11 +9,13 @@ import {
   CheckCircle2,
   LoaderCircle,
   LockOpen,
+  Pencil,
   Pin,
   RefreshCw,
   Scale,
   Search,
   Shuffle,
+  Trash2,
   UserPlus,
   UsersRound,
   X,
@@ -52,6 +54,7 @@ type Props = {
   initialEventId?: string;
   en: boolean;
   preview: boolean;
+  mutationRevision?: number;
   onReload: () => Promise<void>;
   onEventConfigSaved?: (eventId: string, stageConfigs: Record<string, unknown>) => void;
   onPreviewConfigChange?: (
@@ -61,6 +64,8 @@ type Props = {
   onTierUpdate: (assignments: { registration_id: string; pairing_tier: TierCode | null }[]) => void;
   onPreviewCommitPairs?: (eventId: string, entries: CommittedPairItem[]) => void;
   onOpenManualAdd: (eventId: string) => void;
+  onEditRegistration?: (registrationId: string) => void;
+  onDeleteRegistration?: (registrationId: string) => void;
   onNotice: (message: string) => void;
   onError: (message: string) => void;
 };
@@ -72,12 +77,15 @@ export default function TieredPairingPanel({
   initialEventId,
   en,
   preview,
+  mutationRevision = 0,
   onReload,
   onEventConfigSaved,
   onPreviewConfigChange,
   onTierUpdate,
   onPreviewCommitPairs,
   onOpenManualAdd,
+  onEditRegistration,
+  onDeleteRegistration,
   onNotice,
   onError,
 }: Props) {
@@ -200,6 +208,14 @@ export default function TieredPairingPanel({
   useEffect(() => {
     void fetchCommitted();
   }, [fetchCommitted]);
+
+  useEffect(() => {
+    if (!mutationRevision) return;
+    setDraft(null);
+    setSwapSelection(null);
+    setPinStarterId(null);
+    void fetchCommitted();
+  }, [mutationRevision, fetchCommitted]);
 
   const approvedCandidates: PairingCandidate[] = useMemo(() => {
     if (!selectedEvent) return [];
@@ -1203,7 +1219,7 @@ export default function TieredPairingPanel({
                         </div>
                       )}
 
-                      <div className={s.tierRowPin}>
+                      <div className={s.tierRowActions}>
                         <button
                           type="button"
                           className={s.pinActionBtn}
@@ -1222,6 +1238,30 @@ export default function TieredPairingPanel({
                                   : tr('Ghép cứng', 'Pin pair')}
                           </span>
                         </button>
+                        {onEditRegistration && (
+                          <button
+                            type="button"
+                            className={s.editRowBtn}
+                            aria-label={tr(`Sửa ${player.name}`, `Edit ${player.name}`)}
+                            disabled={Boolean(busyAction)}
+                            onClick={() => onEditRegistration(player.id)}
+                          >
+                            <Pencil size={14} />
+                            <span>{tr('Sửa', 'Edit')}</span>
+                          </button>
+                        )}
+                        {onDeleteRegistration && (
+                          <button
+                            type="button"
+                            className={s.deleteRowBtn}
+                            aria-label={tr(`Xóa ${player.name}`, `Delete ${player.name}`)}
+                            disabled={hasDrawMatches || Boolean(busyAction)}
+                            onClick={() => onDeleteRegistration(player.id)}
+                          >
+                            <Trash2 size={14} />
+                            <span>{tr('Xóa', 'Delete')}</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

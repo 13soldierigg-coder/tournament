@@ -253,6 +253,14 @@ export function mapReconciliationError(error: unknown, en: boolean): string {
 
   if (
     combined.includes('PGRST202') &&
+    (combined.includes('UPDATE_VT_REGISTRATION') || combined.includes('DELETE_VT_REGISTRATION'))
+  ) {
+    return en
+      ? 'Registration edit/delete RPC is missing on Supabase. Apply sql/manage_vt_registrations.sql and reload schema cache.'
+      : 'Chưa cài đặt hàm sửa/xóa VĐV trên Supabase. Vui lòng chạy migration sql/manage_vt_registrations.sql trước khi thao tác.';
+  }
+  if (
+    combined.includes('PGRST202') &&
     (combined.includes('ADD_MANUAL_VT_ENTRIES') ||
       combined.includes('CONFIRM_MANUAL_VT_REGISTRATION'))
   ) {
@@ -267,8 +275,23 @@ export function mapReconciliationError(error: unknown, en: boolean): string {
   }
   if (combined.includes('DRAW_LOCKED')) {
     return en
-      ? 'This event already has generated matches. Clear the draw before adding or approving more entries.'
-      : 'Nội dung này đã bốc thăm xếp lịch. Hãy hủy bốc thăm của nội dung trước khi thêm hoặc duyệt thêm VĐV.';
+      ? 'This event already has generated matches. Clear the draw before adding, changing events, or deleting entries.'
+      : 'Nội dung này đã bốc thăm xếp lịch. Hãy hủy bốc thăm của nội dung trước khi thêm, chuyển nội dung hoặc xóa VĐV.';
+  }
+  if (combined.includes('PAIRED_ENTRY_LOCKED')) {
+    return en
+      ? 'This player is already committed to a tiered doubles pair. Unlock pairs before moving them to another event.'
+      : 'VĐV này đã được chốt thành cặp chính thức. Hãy mở khóa cặp trong tab Chia trình & Ghép cặp trước khi chuyển nội dung.';
+  }
+  if (combined.includes('SAME_PARTNER')) {
+    return en
+      ? 'Partner name cannot be identical to the primary player name.'
+      : 'Tên hai VĐV trong cặp đang trùng nhau.';
+  }
+  if (combined.includes('DUPLICATE_EVENT_ATHLETE')) {
+    return en
+      ? 'This athlete already has an active registration in the target event.'
+      : 'Vận động viên này đã có hồ sơ đăng ký trong nội dung đích.';
   }
   if (combined.includes('QUOTA_EXCEEDED')) {
     return en

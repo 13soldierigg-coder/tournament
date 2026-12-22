@@ -648,6 +648,34 @@ export type Database = {
           admin_notes: string | null;
         };
       };
+      update_vt_registration: {
+        Args: {
+          p_registration: string;
+          p_athlete_name: string;
+          p_partner_name?: string | null;
+          p_club?: string | null;
+          p_phone?: string | null;
+          p_event_id?: string | null;
+          p_pairing_tier?: string | null;
+          p_admin_notes?: string | null;
+        };
+        Returns: {
+          success: boolean;
+          registration_id: string;
+          entry_id: string | null;
+          team_name: string;
+        };
+      };
+      delete_vt_registration: {
+        Args: {
+          p_registration: string;
+        };
+        Returns: {
+          success: boolean;
+          deleted_id: string;
+          unpaired_entry_id: string | null;
+        };
+      };
       hold_registration_slot: {
         Args: {
           p_tournament_id: string;

@@ -537,20 +537,34 @@ function Page({ t }: { t: Details }) {
                               {en ? 'Add player' : 'Thêm VĐV'}
                             </button>
                             {!isLocal(t) && (
-                              <Link
-                                className={base.action}
-                                href={
-                                  '/admin/tournaments/' +
-                                  encodeURIComponent(t.slug) +
-                                  '/registrations?add=1' +
-                                  (filter ? '&event=' + encodeURIComponent(filter) : '')
-                                }
-                              >
-                                {en
-                                  ? 'Bulk import (Excel / Zalo)'
-                                  : 'Nhập hàng loạt (Excel / Zalo)'}
-                                <ArrowRight />
-                              </Link>
+                              <>
+                                <Link
+                                  className={base.action}
+                                  href={
+                                    '/admin/tournaments/' +
+                                    encodeURIComponent(t.slug) +
+                                    '/registrations?add=1' +
+                                    (filter ? '&event=' + encodeURIComponent(filter) : '')
+                                  }
+                                >
+                                  {en
+                                    ? 'Bulk import (Excel / Zalo)'
+                                    : 'Nhập hàng loạt (Excel / Zalo)'}
+                                  <ArrowRight />
+                                </Link>
+                                <Link
+                                  className={base.action}
+                                  href={
+                                    '/admin/tournaments/' +
+                                    encodeURIComponent(t.slug) +
+                                    '/registrations' +
+                                    (filter ? '?event=' + encodeURIComponent(filter) : '')
+                                  }
+                                >
+                                  {en ? 'Edit / Delete players' : 'Sửa / Xóa VĐV'}
+                                  <ArrowRight />
+                                </Link>
+                              </>
                             )}
                           </div>
                           {adding && (

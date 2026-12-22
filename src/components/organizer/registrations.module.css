@@ -619,6 +619,97 @@
   flex-wrap: wrap;
 }
 
+.actionCellStack {
+  display: grid;
+  gap: 7px;
+  align-items: start;
+}
+
+.manageActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.editRowBtn,
+.deleteRowBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.editRowBtn {
+  background: #f2f7f5;
+  color: var(--ink);
+  border: 1px solid #c5d3cd;
+}
+
+.editRowBtn:hover:not(:disabled) {
+  border-color: var(--green);
+  color: var(--green);
+  background: #e9f6ef;
+}
+
+.deleteRowBtn {
+  background: #fff4f5;
+  color: #9e202b;
+  border: 1px solid #f0c2c6;
+}
+
+.deleteRowBtn:hover:not(:disabled) {
+  background: #ffe3e6;
+}
+
+.editRowBtn:focus-visible,
+.deleteRowBtn:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.deleteSummaryCard {
+  display: grid;
+  gap: 4px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #f7fbf9;
+}
+
+.deleteSummaryCard strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.deleteSummaryCard small {
+  font-size: 13px;
+  color: #4b5d70;
+}
+
+.deleteWarningBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid #ecd49a;
+  background: #fff9eb;
+  color: #734200;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.deleteWarningBox svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 .approveBtn {
   background: var(--green);
   color: white;
@@ -1262,6 +1353,11 @@
     flex: 1;
   }
 
+  .manageActions button {
+    min-height: 40px;
+    flex: 1;
+  }
+
   .dialogMeta {
     grid-template-columns: 1fr;
   }
@@ -1306,6 +1402,8 @@
 }
 
 .workspaceTab b {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 2px 8px;
   border-radius: 99px;
   background: rgba(8, 22, 49, 0.08);
@@ -1750,8 +1848,12 @@
   cursor: not-allowed;
 }
 
-.tierRowPin {
-  justify-self: end;
+.tierRowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .pinActionBtn {
@@ -2046,6 +2148,9 @@
   .workspaceTab {
     flex: 1;
     justify-content: center;
+    padding: 0 10px;
+    font-size: 13px;
+    gap: 6px;
   }
 
   .pairingHead,
@@ -2080,8 +2185,8 @@
     max-width: 100%;
   }
 
-  .tierRowPin {
-    justify-self: start;
+  .tierRowActions {
+    justify-content: flex-start;
   }
 
   .draftPairRow {

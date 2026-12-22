@@ -635,4 +635,121 @@ describe('RegistrationsPage', () => {
       });
     });
   });
+
+  it('edits a registered athlete/team via update_vt_registration RPC and refreshes row display', async () => {
+    render(<RegistrationsPage />);
+
+    const editBtn = await screen.findByRole('button', {
+      name: 'Sửa Nguyễn Minh / Trần Hoàng',
+    });
+    fireEvent.click(editBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/Họ tên VĐV 1/i)).toHaveValue('Nguyễn Minh');
+    expect(within(dialog).getByLabelText(/Họ tên VĐV 2/i)).toHaveValue('Trần Hoàng');
+    expect(within(dialog).getByLabelText('Câu lạc bộ')).toHaveValue('CLB Sao Mai');
+    expect(within(dialog).getByLabelText('Số điện thoại liên hệ')).toHaveValue('0901234567');
+
+    fireEvent.change(within(dialog).getByLabelText(/Họ tên VĐV 1/i), {
+      target: { value: 'Nguyễn Minh Tân' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Họ tên VĐV 2/i), {
+      target: { value: 'Trần Hoàng Sơn' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Câu lạc bộ'), {
+      target: { value: 'CLB VT' },
+    });
+
+    const updatedRow = {
+      ...buildPendingRegistration(),
+      partner_name: 'Trần Hoàng Sơn',
+      team_name: 'Nguyễn Minh Tân / Trần Hoàng Sơn',
+      club: 'CLB VT',
+      athlete: {
+        ...buildPendingRegistration().athlete,
+        full_name: 'Nguyễn Minh Tân',
+        display_name: 'Nguyễn Minh Tân',
+        club: 'CLB VT',
+      },
+      partner: {
+        ...buildPendingRegistration().partner,
+        full_name: 'Trần Hoàng Sơn',
+        display_name: 'Trần Hoàng Sơn',
+        club: 'CLB VT',
+      },
+    };
+    mocks.registrationsResult = { data: [updatedRow], error: null };
+    mocks.rpc.mockResolvedValueOnce({
+      data: {
+        success: true,
+        registration_id: 'reg-101',
+        entry_id: null,
+        team_name: 'Nguyễn Minh Tân / Trần Hoàng Sơn',
+      },
+      error: null,
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await waitFor(() => {
+      expect(mocks.rpc).toHaveBeenCalledWith('update_vt_registration', {
+        p_registration: 'reg-101',
+        p_athlete_name: 'Nguyễn Minh Tân',
+        p_partner_name: 'Trần Hoàng Sơn',
+        p_club: 'CLB VT',
+        p_phone: '0901234567',
+        p_event_id: 'ev-md',
+        p_pairing_tier: null,
+        p_admin_notes: null,
+      });
+    });
+
+    expect(await screen.findByText('Nguyễn Minh Tân / Trần Hoàng Sơn')).toBeInTheDocument();
+  });
+
+  it('deletes a registration with confirmation and surfaces DRAW_LOCKED cleanly if draw exists', async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'DRAW_LOCKED' },
+    });
+
+    render(<RegistrationsPage />);
+
+    const deleteBtn = await screen.findByRole('button', {
+      name: 'Xóa Nguyễn Minh / Trần Hoàng',
+    });
+    fireEvent.click(deleteBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Nguyễn Minh / Trần Hoàng')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa VĐV / Hồ sơ' }));
+
+    expect(
+      await within(dialog).findByText(/Nội dung này đã bốc thăm xếp lịch/i)
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Nguyễn Minh / Trần Hoàng').length).toBeGreaterThanOrEqual(1);
+
+    mocks.registrationsResult = { data: [], error: null };
+    mocks.rpc.mockResolvedValueOnce({
+      data: {
+        success: true,
+        deleted_id: 'reg-101',
+        unpaired_entry_id: null,
+      },
+      error: null,
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa VĐV / Hồ sơ' }));
+
+    await waitFor(() => {
+      expect(mocks.rpc).toHaveBeenLastCalledWith('delete_vt_registration', {
+        p_registration: 'reg-101',
+      });
+    });
+
+    expect(
+      await screen.findByText('Giải đấu chưa ghi nhận hồ sơ đăng ký nào.')
+    ).toBeInTheDocument();
+  });
 });

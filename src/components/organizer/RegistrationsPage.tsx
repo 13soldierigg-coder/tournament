@@ -18,11 +18,13 @@ import {
   FileCheck2,
   LoaderCircle,
   MapPin,
+  Pencil,
   RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
   Shuffle,
+  Trash2,
   UserPlus,
   UsersRound,
   X,
@@ -65,11 +67,13 @@ import {
 } from './reconciliation';
 import {
   confirmManualRegistration,
+  deleteRegistrationEntry,
   isDoublesEvent,
   isManualPendingUnpaid,
   isManualRegistration,
   parseBulkManualEntries,
   submitManualEntries,
+  updateRegistrationEntry,
   type ManualEntryInput,
   type ManualSettlement,
 } from './manualEntries';
@@ -128,6 +132,20 @@ export default function RegistrationsPage({ preview = false }: { preview?: boole
   const [rejectTarget, setRejectTarget] = useState<RegistrationRow | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectValidation, setRejectValidation] = useState('');
+  const [mutationRevision, setMutationRevision] = useState(0);
+
+  const [editTarget, setEditTarget] = useState<RegistrationRow | null>(null);
+  const [editEventId, setEditEventId] = useState('');
+  const [editAthleteName, setEditAthleteName] = useState('');
+  const [editPartnerName, setEditPartnerName] = useState('');
+  const [editTier, setEditTier] = useState('');
+  const [editClub, setEditClub] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAdminNotes, setEditAdminNotes] = useState('');
+  const [editValidation, setEditValidation] = useState('');
+
+  const [deleteTarget, setDeleteTarget] = useState<RegistrationRow | null>(null);
+  const [deleteValidation, setDeleteValidation] = useState('');
 
   const [manualOpen, setManualOpen] = useState(false);
   const [workspaceTab, setWorkspaceTab] = useState<'registrations' | 'pairing'>('registrations');
@@ -154,6 +172,8 @@ export default function RegistrationsPage({ preview = false }: { preview?: boole
 
   const receiptDialogRef = useRef<HTMLDialogElement>(null);
   const rejectDialogRef = useRef<HTMLDialogElement>(null);
+  const editDialogRef = useRef<HTMLDialogElement>(null);
+  const deleteDialogRef = useRef<HTMLDialogElement>(null);
   const appliedAddParamRef = useRef(false);
   const appliedTabParamRef = useRef(false);
   const hasLoadedOnceRef = useRef(false);
@@ -313,6 +333,26 @@ export default function RegistrationsPage({ preview = false }: { preview?: boole
     }
   }, [rejectTarget]);
 
+  useEffect(() => {
+    const el = editDialogRef.current;
+    if (!editTarget || !el) return;
+    if (typeof el.showModal === 'function') {
+      if (!el.open) el.showModal();
+    } else {
+      el.setAttribute('open', '');
+    }
+  }, [editTarget]);
+
+  useEffect(() => {
+    const el = deleteDialogRef.current;
+    if (!deleteTarget || !el) return;
+    if (typeof el.showModal === 'function') {
+      if (!el.open) el.showModal();
+    } else {
+      el.setAttribute('open', '');
+    }
+  }, [deleteTarget]);
+
   const stats = useMemo(() => computeReconciliationStats(effectiveRows), [effectiveRows]);
 
   useEffect(() => {
@@ -372,6 +412,18 @@ export default function RegistrationsPage({ preview = false }: { preview?: boole
   const manualEventTiered = isTieredPairingEvent(selectedManualEvent);
   const manualNeedsPartner = manualEventIsDoubles && !manualEventTiered;
   const manualPresetConfig = PAIRING_PRESETS[manualEventConfig.preset];
+
+  const selectedEditEvent = useMemo(
+    () => effectiveEvents.find((ev) => ev.id === editEventId) ?? editTarget?.event ?? null,
+    [effectiveEvents, editEventId, editTarget]
+  );
+  const editEventConfig = useMemo(
+    () => getEventPairingConfig(selectedEditEvent),
+    [selectedEditEvent]
+  );
+  const editEventTiered = isTieredPairingEvent(selectedEditEvent);
+  const editNeedsPartner = isDoublesEvent(selectedEditEvent?.event_type) && !editEventTiered;
+  const editPresetConfig = PAIRING_PRESETS[editEventConfig.preset];
 
   const parsedBulkRows = useMemo(
     () =>
@@ -662,6 +714,314 @@ export default function RegistrationsPage({ preview = false }: { preview?: boole
     setRejectTarget(null);
     setRejectReason('');
     setRejectValidation('');
+  }
+
+  function closeEditDialog() {
+    if (editDialogRef.current?.open && typeof editDialogRef.current.close === 'function') {
+      editDialogRef.current.close();
+    }
+    setEditTarget(null);
+    setEditEventId('');
+    setEditAthleteName('');
+    setEditPartnerName('');
+    setEditTier('');
+    setEditClub('');
+    setEditPhone('');
+    setEditAdminNotes('');
+    setEditValidation('');
+  }
+
+  function closeDeleteDialog() {
+    if (deleteDialogRef.current?.open && typeof deleteDialogRef.current.close === 'function') {
+      deleteDialogRef.current.close();
+    }
+    setDeleteTarget(null);
+    setDeleteValidation('');
+  }
+
+  function startEdit(row: RegistrationRow) {
+    closeReceiptDialog();
+    closeRejectDialog();
+    closeDeleteDialog();
+    const rowTiered = isTieredPairingEvent(row.event);
+    const rowNeedsPartner = isDoublesEvent(row.event?.event_type) && !rowTiered;
+    const primaryFallback = rowNeedsPartner
+      ? row.team_name.split('/')[0]?.trim() || row.team_name
+      : row.team_name;
+    setEditTarget(row);
+    setEditEventId(row.event_id);
+    setEditAthleteName(row.athlete?.full_name || primaryFallback || '');
+    setEditPartnerName(row.partner?.full_name || row.partner_name || '');
+    setEditTier(row.pairing_tier || '');
+    setEditClub(row.club || row.athlete?.club || '');
+    setEditPhone(extractContactPhone(row));
+    setEditAdminNotes(row.admin_notes || '');
+    setEditValidation('');
+  }
+
+  function startDelete(row: RegistrationRow) {
+    closeReceiptDialog();
+    closeRejectDialog();
+    closeEditDialog();
+    setDeleteTarget(row);
+    setDeleteValidation('');
+  }
+
+  async function handleConfirmEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget || busyId) return;
+
+    const cleanName = editAthleteName.trim();
+    const cleanPartner = editNeedsPartner ? editPartnerName.trim() : '';
+    const cleanClub = editClub.trim() || null;
+    const cleanPhone = editPhone.trim().replace(/[\s.-]+/g, '') || null;
+    const cleanAdminNotes = editAdminNotes.trim() || null;
+    const targetEv = selectedEditEvent ?? editTarget.event;
+    const targetEventId = targetEv?.id || editTarget.event_id;
+    const validTiers = new Set<string>(editPresetConfig.tiers);
+    const cleanTier =
+      editEventTiered && editTier && validTiers.has(editTier) ? (editTier as TierCode) : null;
+
+    if (!cleanName) {
+      setEditValidation(tr('Họ tên VĐV không được để trống.', 'Player name cannot be empty.'));
+      return;
+    }
+    if (editNeedsPartner && !cleanPartner) {
+      setEditValidation(
+        tr(
+          'Nội dung đôi cố định bắt buộc có tên đồng đội.',
+          'Fixed doubles require a partner name.'
+        )
+      );
+      return;
+    }
+    if (editNeedsPartner && cleanPartner.toLowerCase() === cleanName.toLowerCase()) {
+      setEditValidation(
+        tr('Tên hai VĐV trong cặp đang trùng nhau.', 'Partner name matches primary player name.')
+      );
+      return;
+    }
+
+    setBusyId(editTarget.id);
+    setNotice('');
+    setErrorAlert('');
+    setEditValidation('');
+
+    try {
+      if (preview) {
+        const teamName = cleanPartner ? `${cleanName} / ${cleanPartner}` : cleanName;
+        const notes = isManualRegistration(editTarget)
+          ? cleanPhone
+            ? `BTC thêm thủ công · Contact ${cleanPhone}`
+            : 'BTC thêm thủ công'
+          : cleanPhone
+            ? `Contact ${cleanPhone}`
+            : null;
+        const oldEventId = editTarget.event_id;
+        const eventChanged = targetEventId !== oldEventId;
+
+        const nextRows = rows.map((item) => {
+          if (item.id !== editTarget.id) return item;
+          const nextFee =
+            eventChanged && ['pending', 'waitlisted'].includes(item.status)
+              ? Number(targetEv?.registration_fee ?? item.payment_amount ?? 0)
+              : item.payment_amount;
+          const nextPayStatus: RegistrationRow['payment_status'] =
+            eventChanged && ['pending', 'waitlisted'].includes(item.status)
+              ? nextFee === 0
+                ? 'waived'
+                : item.payment_status === 'waived'
+                  ? 'unpaid'
+                  : item.payment_status
+              : item.payment_status;
+          return {
+            ...item,
+            event_id: targetEventId,
+            event: targetEv ?? item.event,
+            partner_name: editNeedsPartner ? cleanPartner : null,
+            partner: editNeedsPartner
+              ? {
+                  id: item.partner?.id || `partner-${item.id}`,
+                  full_name: cleanPartner,
+                  display_name: cleanPartner,
+                  phone: item.partner?.phone || null,
+                  email: item.partner?.email || null,
+                  club: cleanClub,
+                }
+              : null,
+            partner_id: editNeedsPartner ? item.partner_id : null,
+            team_name: teamName,
+            club: cleanClub,
+            notes,
+            admin_notes: cleanAdminNotes,
+            pairing_tier: cleanTier,
+            payment_amount: nextFee,
+            payment_status: nextPayStatus,
+            athlete: item.athlete
+              ? {
+                  ...item.athlete,
+                  full_name: cleanName,
+                  display_name: cleanName,
+                  phone: cleanPhone,
+                  club: cleanClub,
+                }
+              : {
+                  id: item.athlete_id,
+                  full_name: cleanName,
+                  display_name: cleanName,
+                  phone: cleanPhone,
+                  email: null,
+                  club: cleanClub,
+                },
+          };
+        });
+        setRows(nextRows);
+
+        if (typeof window !== 'undefined' && slug) {
+          try {
+            const stored = JSON.parse(
+              localStorage.getItem('vt-preview-entries:v1:' + slug) || 'null'
+            ) as Record<string, CommittedPairItem[]> | null;
+            if (stored?.[oldEventId]) {
+              const rowByAthlete = new Map(nextRows.map((r) => [r.athlete_id, r]));
+              stored[oldEventId] = stored[oldEventId]
+                .filter(
+                  (entry) => !(eventChanged && entry.athleteIds.includes(editTarget.athlete_id))
+                )
+                .map((entry) => {
+                  if (!entry.athleteIds.includes(editTarget.athlete_id)) return entry;
+                  const members = entry.athleteIds
+                    .map((aid) => rowByAthlete.get(aid))
+                    .filter((r): r is RegistrationRow => Boolean(r));
+                  if (members.length < 2) return entry;
+                  const c1 = members[0].club || members[0].athlete?.club || null;
+                  const c2 = members[1].club || members[1].athlete?.club || null;
+                  const pairClub =
+                    c1 && c2
+                      ? c1.toLowerCase() === c2.toLowerCase()
+                        ? c1
+                        : `${c1} / ${c2}`
+                      : c1 || c2 || null;
+                  return {
+                    ...entry,
+                    name: members.map((m) => m.athlete?.full_name || m.team_name).join(' / '),
+                    club: pairClub,
+                  };
+                });
+              localStorage.setItem('vt-preview-entries:v1:' + slug, JSON.stringify(stored));
+            }
+          } catch {
+            // ignore local preview write failure
+          }
+        }
+
+        setMutationRevision((n) => n + 1);
+        closeEditDialog();
+        setNotice(
+          tr(
+            `Đã cập nhật thông tin VĐV "${teamName}" (bản xem trước).`,
+            `Updated athlete "${teamName}" (preview).`
+          )
+        );
+        return;
+      }
+
+      const res = await updateRegistrationEntry({
+        registrationId: editTarget.id,
+        athleteName: cleanName,
+        partnerName: editNeedsPartner ? cleanPartner : null,
+        club: cleanClub,
+        phone: cleanPhone,
+        eventId: targetEventId,
+        pairingTier: cleanTier,
+        adminNotes: cleanAdminNotes,
+      });
+
+      setMutationRevision((n) => n + 1);
+      closeEditDialog();
+      setNotice(
+        tr(
+          `Đã cập nhật thông tin VĐV / đội "${res.team_name}".`,
+          `Updated player / team "${res.team_name}".`
+        )
+      );
+      await load({ silent: true });
+    } catch (err) {
+      const msg = mapReconciliationError(err, en);
+      setEditValidation(msg);
+      setErrorAlert(msg);
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget || busyId) return;
+    setBusyId(deleteTarget.id);
+    setNotice('');
+    setErrorAlert('');
+    setDeleteValidation('');
+
+    try {
+      if (preview) {
+        const target = deleteTarget;
+        setRows((prev) =>
+          prev
+            .filter((item) => item.id !== target.id)
+            .map((item) =>
+              target.paired_entry_id && item.paired_entry_id === target.paired_entry_id
+                ? { ...item, paired_entry_id: null }
+                : item
+            )
+        );
+
+        if (typeof window !== 'undefined' && slug) {
+          try {
+            const stored = JSON.parse(
+              localStorage.getItem('vt-preview-entries:v1:' + slug) || 'null'
+            ) as Record<string, CommittedPairItem[]> | null;
+            if (stored?.[target.event_id]) {
+              stored[target.event_id] = stored[target.event_id].filter(
+                (entry) => !entry.athleteIds.includes(target.athlete_id)
+              );
+              localStorage.setItem('vt-preview-entries:v1:' + slug, JSON.stringify(stored));
+            }
+          } catch {
+            // ignore local preview write failure
+          }
+        }
+
+        setMutationRevision((n) => n + 1);
+        closeDeleteDialog();
+        setNotice(
+          tr(
+            `Đã xóa hồ sơ "${target.team_name}" (bản xem trước).`,
+            `Deleted "${target.team_name}" (preview).`
+          )
+        );
+        return;
+      }
+
+      const res = await deleteRegistrationEntry(deleteTarget.id);
+      const deletedName = deleteTarget.team_name;
+      setMutationRevision((n) => n + 1);
+      closeDeleteDialog();
+      setNotice(
+        res.unpaired_entry_id
+          ? tr(
+              `Đã xóa "${deletedName}" và tách cặp đôi để VĐV còn lại quay về danh sách chờ ghép.`,
+              `Deleted "${deletedName}" and returned the partner to the unpaired pool.`
+            )
+          : tr(`Đã xóa hồ sơ "${deletedName}".`, `Deleted "${deletedName}".`)
+      );
+      await load({ silent: true });
+    } catch (err) {
+      const msg = mapReconciliationError(err, en);
+      setDeleteValidation(msg);
+      setErrorAlert(msg);
+    } finally {
+      setBusyId('');
+    }
   }
 
   async function resolveProofUrl(row: RegistrationRow, proof: ProofItem): Promise<string> {
@@ -1717,6 +2077,7 @@ export default function RegistrationsPage({ preview = false }: { preview?: boole
                   initialEventId={requestedEventId}
                   en={en}
                   preview={preview}
+                  mutationRevision={mutationRevision}
                   onReload={() => load({ silent: true })}
                   onEventConfigSaved={(evId, stageConfigs) => {
                     setEvents((prev) =>
@@ -1765,6 +2126,14 @@ export default function RegistrationsPage({ preview = false }: { preview?: boole
                     setManualEventId(evId);
                     setManualOpen(true);
                     setManualError('');
+                  }}
+                  onEditRegistration={(registrationId) => {
+                    const found = effectiveRows.find((r) => r.id === registrationId);
+                    if (found) startEdit(found);
+                  }}
+                  onDeleteRegistration={(registrationId) => {
+                    const found = effectiveRows.find((r) => r.id === registrationId);
+                    if (found) startDelete(found);
                   }}
                   onNotice={setNotice}
                   onError={setErrorAlert}
@@ -2099,81 +2468,112 @@ export default function RegistrationsPage({ preview = false }: { preview?: boole
                                 </td>
 
                                 <td data-label={tr('Thao tác', 'Actions')}>
-                                  {manualPending ? (
-                                    <div className={s.actions}>
-                                      <button
-                                        type="button"
-                                        className={s.approveBtn}
-                                        disabled={Boolean(busyId)}
-                                        onClick={() => void handleManualConfirm(row, false)}
-                                      >
-                                        {isRowBusy ? (
-                                          <LoaderCircle className={s.spin} />
-                                        ) : (
-                                          <CheckCircle2 />
-                                        )}
-                                        <span>
-                                          {eventFee > 0
-                                            ? tr('Xác nhận đã thu', 'Confirm collected')
-                                            : tr('Duyệt đăng ký', 'Approve entry')}
-                                        </span>
-                                      </button>
-                                      {eventFee > 0 && (
+                                  <div className={s.actionCellStack}>
+                                    {manualPending ? (
+                                      <div className={s.actions}>
                                         <button
                                           type="button"
-                                          className={s.waiveBtn}
+                                          className={s.approveBtn}
                                           disabled={Boolean(busyId)}
-                                          onClick={() => void handleManualConfirm(row, true)}
+                                          onClick={() => void handleManualConfirm(row, false)}
                                         >
-                                          {tr('Miễn phí', 'Waive')}
+                                          {isRowBusy ? (
+                                            <LoaderCircle className={s.spin} />
+                                          ) : (
+                                            <CheckCircle2 />
+                                          )}
+                                          <span>
+                                            {eventFee > 0
+                                              ? tr('Xác nhận đã thu', 'Confirm collected')
+                                              : tr('Duyệt đăng ký', 'Approve entry')}
+                                          </span>
                                         </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        className={s.rejectBtn}
-                                        disabled={Boolean(busyId)}
-                                        onClick={() => startReject(row)}
-                                      >
-                                        <XCircle />
-                                        <span>{tr('Từ chối', 'Reject')}</span>
-                                      </button>
-                                    </div>
-                                  ) : pendingReceipt ? (
-                                    <div className={s.actions}>
-                                      <button
-                                        type="button"
-                                        className={s.approveBtn}
-                                        disabled={Boolean(busyId)}
-                                        onClick={() => void handleApprove(row)}
-                                      >
-                                        {isRowBusy ? (
-                                          <LoaderCircle className={s.spin} />
-                                        ) : (
-                                          <CheckCircle2 />
+                                        {eventFee > 0 && (
+                                          <button
+                                            type="button"
+                                            className={s.waiveBtn}
+                                            disabled={Boolean(busyId)}
+                                            onClick={() => void handleManualConfirm(row, true)}
+                                          >
+                                            {tr('Miễn phí', 'Waive')}
+                                          </button>
                                         )}
-                                        <span>
-                                          {row.payment_status === 'waived'
-                                            ? tr('Duyệt đăng ký', 'Approve entry')
-                                            : tr('Xác nhận tiền về', 'Confirm paid')}
-                                        </span>
+                                        <button
+                                          type="button"
+                                          className={s.rejectBtn}
+                                          disabled={Boolean(busyId)}
+                                          onClick={() => startReject(row)}
+                                        >
+                                          <XCircle />
+                                          <span>{tr('Từ chối', 'Reject')}</span>
+                                        </button>
+                                      </div>
+                                    ) : pendingReceipt ? (
+                                      <div className={s.actions}>
+                                        <button
+                                          type="button"
+                                          className={s.approveBtn}
+                                          disabled={Boolean(busyId)}
+                                          onClick={() => void handleApprove(row)}
+                                        >
+                                          {isRowBusy ? (
+                                            <LoaderCircle className={s.spin} />
+                                          ) : (
+                                            <CheckCircle2 />
+                                          )}
+                                          <span>
+                                            {row.payment_status === 'waived'
+                                              ? tr('Duyệt đăng ký', 'Approve entry')
+                                              : tr('Xác nhận tiền về', 'Confirm paid')}
+                                          </span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className={s.rejectBtn}
+                                          disabled={Boolean(busyId)}
+                                          onClick={() => startReject(row)}
+                                        >
+                                          <XCircle />
+                                          <span>{tr('Từ chối', 'Reject')}</span>
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <span className={s.doneText}>
+                                        {row.reviewed_at
+                                          ? formatDateTime(row.reviewed_at, en)
+                                          : tr('Chờ biên lai', 'Awaiting upload')}
+                                      </span>
+                                    )}
+
+                                    <div className={s.manageActions}>
+                                      <button
+                                        type="button"
+                                        className={s.editRowBtn}
+                                        aria-label={tr(
+                                          `Sửa ${row.team_name}`,
+                                          `Edit ${row.team_name}`
+                                        )}
+                                        disabled={Boolean(busyId)}
+                                        onClick={() => startEdit(row)}
+                                      >
+                                        <Pencil size={14} />
+                                        <span>{tr('Sửa', 'Edit')}</span>
                                       </button>
                                       <button
                                         type="button"
-                                        className={s.rejectBtn}
+                                        className={s.deleteRowBtn}
+                                        aria-label={tr(
+                                          `Xóa ${row.team_name}`,
+                                          `Delete ${row.team_name}`
+                                        )}
                                         disabled={Boolean(busyId)}
-                                        onClick={() => startReject(row)}
+                                        onClick={() => startDelete(row)}
                                       >
-                                        <XCircle />
-                                        <span>{tr('Từ chối', 'Reject')}</span>
+                                        <Trash2 size={14} />
+                                        <span>{tr('Xóa', 'Delete')}</span>
                                       </button>
                                     </div>
-                                  ) : (
-                                    <span className={s.doneText}>
-                                      {row.reviewed_at
-                                        ? formatDateTime(row.reviewed_at, en)
-                                        : tr('Chờ biên lai', 'Awaiting upload')}
-                                    </span>
-                                  )}
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -2417,6 +2817,294 @@ export default function RegistrationsPage({ preview = false }: { preview?: boole
               </button>
             </div>
           </form>
+        </dialog>
+      )}
+
+      {editTarget && (
+        <dialog
+          ref={editDialogRef}
+          className={s.dialog}
+          aria-labelledby="edit-dialog-title"
+          onCancel={(e) => {
+            e.preventDefault();
+            closeEditDialog();
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeEditDialog();
+          }}
+        >
+          <form className={s.dialogInner} onSubmit={handleConfirmEdit}>
+            <div className={s.dialogHead}>
+              <div>
+                <h2 id="edit-dialog-title">
+                  {tr('Chỉnh sửa thông tin VĐV / Đội', 'Edit Player / Team Details')}
+                </h2>
+                <p>
+                  {editTarget.payment_ref || editTarget.event?.name || tr('Hồ sơ đăng ký', 'Entry')}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={tr('Đóng hộp thoại', 'Close dialog')}
+                onClick={closeEditDialog}
+              >
+                <X />
+              </button>
+            </div>
+
+            <div className={s.manualField}>
+              <label htmlFor="edit-event-select">
+                {tr('Nội dung thi đấu', 'Event')} <span className={s.manualReq}>*</span>
+              </label>
+              <select
+                id="edit-event-select"
+                className={s.manualSelect}
+                value={editEventId}
+                disabled={Boolean(busyId) || Boolean(editTarget.paired_entry_id)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setEditEventId(nextId);
+                  setEditValidation('');
+                  const nextEv = effectiveEvents.find((ev) => ev.id === nextId);
+                  if (!isTieredPairingEvent(nextEv)) {
+                    setEditTier('');
+                  } else {
+                    const nextValidTiers = new Set<string>(
+                      PAIRING_PRESETS[getEventPairingConfig(nextEv).preset].tiers
+                    );
+                    if (editTier && !nextValidTiers.has(editTier)) {
+                      setEditTier('');
+                    }
+                  }
+                }}
+              >
+                {effectiveEvents.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.name}
+                    {isTieredPairingEvent(ev) ? tr(' · Chia trình ghép cặp', ' · Tiered draw') : ''}
+                  </option>
+                ))}
+              </select>
+              {editTarget.paired_entry_id && (
+                <span className={s.manualHint}>
+                  {tr(
+                    'VĐV đang nằm trong cặp đã chốt — hãy mở khóa ghép cặp nếu cần chuyển sang nội dung khác.',
+                    'Unlock committed pairs in Tiered Pairing before moving this player to another event.'
+                  )}
+                </span>
+              )}
+            </div>
+
+            <div className={editNeedsPartner ? s.manualGrid2 : s.manualField}>
+              <div className={s.manualField}>
+                <label htmlFor="edit-athlete-name">
+                  {editNeedsPartner
+                    ? tr('Họ tên VĐV 1', 'Player 1 name')
+                    : tr('Họ tên VĐV', 'Player name')}{' '}
+                  <span className={s.manualReq}>*</span>
+                </label>
+                <input
+                  id="edit-athlete-name"
+                  type="text"
+                  required
+                  className={s.manualInput}
+                  value={editAthleteName}
+                  onChange={(e) => {
+                    setEditAthleteName(e.target.value);
+                    if (editValidation) setEditValidation('');
+                  }}
+                />
+              </div>
+
+              {editNeedsPartner && (
+                <div className={s.manualField}>
+                  <label htmlFor="edit-partner-name">
+                    {tr('Họ tên VĐV 2', 'Partner name')} <span className={s.manualReq}>*</span>
+                  </label>
+                  <input
+                    id="edit-partner-name"
+                    type="text"
+                    required
+                    className={s.manualInput}
+                    value={editPartnerName}
+                    onChange={(e) => {
+                      setEditPartnerName(e.target.value);
+                      if (editValidation) setEditValidation('');
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+
+            {editEventTiered && (
+              <div className={s.manualField}>
+                <label htmlFor="edit-pairing-tier">
+                  {tr('Hạng trình / Giỏ', 'Skill tier pot')}
+                </label>
+                <select
+                  id="edit-pairing-tier"
+                  className={s.manualSelect}
+                  value={editTier}
+                  disabled={Boolean(busyId)}
+                  onChange={(e) => setEditTier(e.target.value)}
+                >
+                  <option value="">{tr('Chưa phân giỏ', 'Unassigned')}</option>
+                  {editPresetConfig.tiers.map((tier) => (
+                    <option key={tier} value={tier}>
+                      {editPresetConfig.shortLabels[tier] || tier}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className={s.manualGrid2}>
+              <div className={s.manualField}>
+                <label htmlFor="edit-club">{tr('Câu lạc bộ', 'Club')}</label>
+                <input
+                  id="edit-club"
+                  type="text"
+                  className={s.manualInput}
+                  placeholder={tr('VD: Tự do / CLB VT', 'e.g. Independent / VT Club')}
+                  value={editClub}
+                  onChange={(e) => setEditClub(e.target.value)}
+                />
+              </div>
+
+              <div className={s.manualField}>
+                <label htmlFor="edit-phone">{tr('Số điện thoại liên hệ', 'Contact phone')}</label>
+                <input
+                  id="edit-phone"
+                  type="tel"
+                  className={s.manualInput}
+                  placeholder="0901234567"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className={s.manualField}>
+              <label htmlFor="edit-admin-notes">{tr('Ghi chú BTC', 'Organizer note')}</label>
+              <input
+                id="edit-admin-notes"
+                type="text"
+                className={s.manualInput}
+                value={editAdminNotes}
+                onChange={(e) => setEditAdminNotes(e.target.value)}
+              />
+            </div>
+
+            {editValidation && (
+              <p className={s.inlineError} role="alert">
+                {editValidation}
+              </p>
+            )}
+
+            <div className={s.dialogFooter}>
+              <button
+                type="button"
+                className={base.outline}
+                disabled={Boolean(busyId)}
+                onClick={closeEditDialog}
+              >
+                {tr('Hủy', 'Cancel')}
+              </button>
+              <button type="submit" className={s.addPrimaryBtn} disabled={Boolean(busyId)}>
+                {busyId === editTarget.id ? <LoaderCircle className={s.spin} /> : <Check />}
+                <span>{tr('Lưu thay đổi', 'Save changes')}</span>
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
+
+      {deleteTarget && (
+        <dialog
+          ref={deleteDialogRef}
+          className={s.dialog}
+          aria-labelledby="delete-dialog-title"
+          onCancel={(e) => {
+            e.preventDefault();
+            closeDeleteDialog();
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeDeleteDialog();
+          }}
+        >
+          <div className={s.dialogInner}>
+            <div className={s.dialogHead}>
+              <div>
+                <h2 id="delete-dialog-title">
+                  {tr('Xác nhận xóa VĐV / Hồ sơ', 'Confirm Delete Registration')}
+                </h2>
+                <p>
+                  {tr(
+                    'Thao tác này sẽ xóa hồ sơ khỏi danh sách đăng ký và danh sách thi đấu (nếu chưa bốc thăm bảng).',
+                    'This removes the registration and any un-drawn tournament entry.'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={tr('Đóng hộp thoại', 'Close dialog')}
+                onClick={closeDeleteDialog}
+              >
+                <X />
+              </button>
+            </div>
+
+            <div className={s.deleteSummaryCard}>
+              <strong>{deleteTarget.team_name}</strong>
+              <small>
+                {[
+                  deleteTarget.event?.name,
+                  deleteTarget.club || deleteTarget.athlete?.club || tr('Tự do', 'Independent'),
+                  registrationStatusLabel(deleteTarget.status),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </div>
+
+            {deleteTarget.paired_entry_id && (
+              <div className={s.deleteWarningBox} role="note">
+                <AlertCircle size={16} />
+                <span>
+                  {tr(
+                    'VĐV này đã được ghép thành cặp chính thức. Khi xóa, hệ thống sẽ tự động tách cặp đó để người đánh cặp quay về danh sách chờ ghép.',
+                    'This player belongs to a committed pair. Deleting will unpair their partner back to the pool.'
+                  )}
+                </span>
+              </div>
+            )}
+
+            {deleteValidation && (
+              <p className={s.inlineError} role="alert">
+                {deleteValidation}
+              </p>
+            )}
+
+            <div className={s.dialogFooter}>
+              <button
+                type="button"
+                className={base.outline}
+                disabled={Boolean(busyId)}
+                onClick={closeDeleteDialog}
+              >
+                {tr('Hủy', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                className={s.rejectConfirmBtn}
+                disabled={Boolean(busyId)}
+                onClick={() => void handleConfirmDelete()}
+              >
+                {busyId === deleteTarget.id ? <LoaderCircle className={s.spin} /> : <Trash2 />}
+                <span>{tr('Xóa VĐV / Hồ sơ', 'Delete registration')}</span>
+              </button>
+            </div>
+          </div>
         </dialog>
       )}
     </PublicLayout>

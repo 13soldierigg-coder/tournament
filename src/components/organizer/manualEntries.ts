@@ -339,3 +339,62 @@ export async function confirmManualRegistration(params: {
   }
   return data;
 }
+
+export type UpdateRegistrationResult = {
+  success: boolean;
+  registration_id: string;
+  entry_id: string | null;
+  team_name: string;
+};
+
+export type DeleteRegistrationResult = {
+  success: boolean;
+  deleted_id: string;
+  unpaired_entry_id: string | null;
+};
+
+export async function updateRegistrationEntry(params: {
+  registrationId: string;
+  athleteName: string;
+  partnerName?: string | null;
+  club?: string | null;
+  phone?: string | null;
+  eventId?: string | null;
+  pairingTier?: TierCode | null;
+  adminNotes?: string | null;
+}): Promise<UpdateRegistrationResult> {
+  const { data, error } = await createClient().rpc('update_vt_registration', {
+    p_registration: params.registrationId,
+    p_athlete_name: params.athleteName.trim(),
+    p_partner_name: params.partnerName?.trim() || null,
+    p_club: params.club?.trim() || null,
+    p_phone: params.phone?.trim() || null,
+    p_event_id: params.eventId || null,
+    p_pairing_tier: params.pairingTier ?? null,
+    p_admin_notes: params.adminNotes?.trim() || null,
+  });
+
+  if (error) {
+    throw error;
+  }
+  if (!data || data.success !== true) {
+    throw new Error('UPDATE_REGISTRATION_FAILED');
+  }
+  return data;
+}
+
+export async function deleteRegistrationEntry(
+  registrationId: string
+): Promise<DeleteRegistrationResult> {
+  const { data, error } = await createClient().rpc('delete_vt_registration', {
+    p_registration: registrationId,
+  });
+
+  if (error) {
+    throw error;
+  }
+  if (!data || data.success !== true) {
+    throw new Error('DELETE_REGISTRATION_FAILED');
+  }
+  return data;
+}
