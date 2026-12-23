@@ -511,7 +511,13 @@ describe('RegistrationsPage', () => {
 
     fireEvent.click(tierB);
 
-    expect(tierB).toHaveAttribute('aria-pressed', 'true');
+    const updatedTierGroup = await screen.findByRole('group', {
+      name: 'Chọn giỏ trình cho A Hiên',
+    });
+    expect(within(updatedTierGroup).getByRole('button', { name: 'B' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
     expect(screen.queryByText(/Đang tải dữ liệu đối soát/i)).not.toBeInTheDocument();
 
     await waitFor(() => {
@@ -525,7 +531,7 @@ describe('RegistrationsPage', () => {
     expect(screen.queryByText(/Đang tải dữ liệu đối soát/i)).not.toBeInTheDocument();
   });
 
-  it('renders separate Nam and Nữ two-track tier controls for Mixed Doubles (xd) even if stored preset was 4_tier', async () => {
+  it('organizes Mixed Doubles (xd) into opposing mirror pots, assigns unassigned players into the opposing column, and supports sorted list view', async () => {
     const xdEvent = {
       id: 'ev-xd',
       name: 'Đôi Nam Nữ',
@@ -613,27 +619,51 @@ describe('RegistrationsPage', () => {
     const pairingTab = await screen.findByRole('tab', { name: /Chia trình & Ghép cặp/i });
     fireEvent.click(pairingTab);
 
+    // Assigned player sits directly in the opposing mirror pot with compact same-gender chips + gender flip.
     const thanhGroup = await screen.findByRole('group', { name: 'Chọn giỏ trình cho Thạnh' });
     expect(within(thanhGroup).getByRole('button', { name: 'Nam A' })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
-    expect(within(thanhGroup).getByRole('button', { name: 'Nữ D' })).toHaveAttribute(
+    expect(
+      within(thanhGroup).getByRole('button', { name: 'Chuyển Thạnh sang Nữ' })
+    ).toBeInTheDocument();
+
+    // Unassigned player starts in the intake box with full Nam & Nữ tracks.
+    const huyenGroup = screen.getByRole('group', { name: 'Chọn giỏ trình cho Huyền' });
+    expect(within(huyenGroup).getByRole('button', { name: 'Nam A' })).toHaveAttribute(
       'aria-pressed',
       'false'
     );
-
-    const huyenGroup = screen.getByRole('group', { name: 'Chọn giỏ trình cho Huyền' });
     const nuDBtn = within(huyenGroup).getByRole('button', { name: 'Nữ D' });
     fireEvent.click(nuDBtn);
 
-    expect(nuDBtn).toHaveAttribute('aria-pressed', 'true');
+    const movedHuyenGroup = await screen.findByRole('group', { name: 'Chọn giỏ trình cho Huyền' });
+    expect(within(movedHuyenGroup).getByRole('button', { name: 'Nữ D' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.queryByText(/Chưa phân trình \(/i)).not.toBeInTheDocument();
     await waitFor(() => {
       expect(mocks.rpc).toHaveBeenCalledWith('update_registration_tiers', {
         p_event: 'ev-xd',
         p_assignments: [{ registration_id: 'reg-xd-2', pairing_tier: 'FD' }],
       });
     });
+
+    // List view exposes both Nam and Nữ tracks cleanly grouped by tier or A–Z.
+    fireEvent.click(screen.getByRole('button', { name: 'Danh sách' }));
+    const thanhListGroup = screen.getByRole('group', { name: 'Chọn giỏ trình cho Thạnh' });
+    expect(within(thanhListGroup).getByRole('button', { name: 'Nam A' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(within(thanhListGroup).getByRole('button', { name: 'Nữ D' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Tên A–Z' }));
+    expect(screen.getByRole('button', { name: 'Tên A–Z' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('edits a registered athlete/team via update_vt_registration RPC and refreshes row display', async () => {

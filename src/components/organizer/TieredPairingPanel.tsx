@@ -7,6 +7,8 @@ import {
   ArrowLeftRight,
   ArrowRight,
   CheckCircle2,
+  Columns2,
+  List,
   LoaderCircle,
   LockOpen,
   Pencil,
@@ -141,6 +143,8 @@ export default function TieredPairingPanel({
 
   const [search, setSearch] = useState('');
   const [tierFilter, setTierFilter] = useState<'all' | 'unassigned' | TierCode>('all');
+  const [rosterView, setRosterView] = useState<'pots' | 'list'>('pots');
+  const [listSort, setListSort] = useState<'tier' | 'name'>('tier');
   const [busyAction, setBusyAction] = useState('');
 
   const [pinnedPairs, setPinnedPairs] = useState<[string, string][]>([]);
@@ -287,20 +291,102 @@ export default function TieredPairingPanel({
     };
   }, [presetConfig]);
 
-  const filteredCandidates = useMemo(() => {
+  const searchMatchedCandidates = useMemo(() => {
     const clean = search.trim().toLowerCase();
-    const validTiers = new Set<TierCode>(presetConfig.tiers);
-    return approvedCandidates.filter((player) => {
+    if (!clean) return approvedCandidates;
+    return approvedCandidates.filter((player) =>
+      `${player.name} ${player.club || ''}`.toLowerCase().includes(clean)
+    );
+  }, [approvedCandidates, search]);
+
+  const validTiersSet = useMemo(() => new Set<TierCode>(presetConfig.tiers), [presetConfig.tiers]);
+
+  const unassignedPotCandidates = useMemo(
+    () =>
+      searchMatchedCandidates.filter(
+        (player) => !player.pairingTier || !validTiersSet.has(player.pairingTier)
+      ),
+    [searchMatchedCandidates, validTiersSet]
+  );
+
+  const potPlayersByTier = useMemo(() => {
+    const map = new Map<TierCode, PairingCandidate[]>();
+    for (const tier of presetConfig.tiers) {
+      map.set(tier, []);
+    }
+    for (const player of searchMatchedCandidates) {
+      if (player.pairingTier && map.has(player.pairingTier)) {
+        map.get(player.pairingTier)!.push(player);
+      }
+    }
+    return map;
+  }, [searchMatchedCandidates, presetConfig.tiers]);
+
+  const filteredCandidates = useMemo(() => {
+    const items = searchMatchedCandidates.filter((player) => {
       const assignedTier =
-        player.pairingTier && validTiers.has(player.pairingTier) ? player.pairingTier : null;
+        player.pairingTier && validTiersSet.has(player.pairingTier) ? player.pairingTier : null;
       if (tierFilter === 'unassigned' && assignedTier !== null) return false;
       if (tierFilter !== 'all' && tierFilter !== 'unassigned' && assignedTier !== tierFilter) {
         return false;
       }
-      if (!clean) return true;
-      return `${player.name} ${player.club || ''}`.toLowerCase().includes(clean);
+      return true;
     });
-  }, [approvedCandidates, search, tierFilter, presetConfig.tiers]);
+
+    if (listSort === 'name') {
+      return items;
+    }
+
+    const rankByTier = new Map<TierCode, number>(
+      presetConfig.tiers.map((tier, idx) => [tier, idx])
+    );
+    return [...items].sort((a, b) => {
+      const aTier = a.pairingTier && validTiersSet.has(a.pairingTier) ? a.pairingTier : null;
+      const bTier = b.pairingTier && validTiersSet.has(b.pairingTier) ? b.pairingTier : null;
+      const aRank = aTier === null ? -1 : (rankByTier.get(aTier) ?? 99);
+      const bRank = bTier === null ? -1 : (rankByTier.get(bTier) ?? 99);
+      if (aRank !== bRank) return aRank - bRank;
+      return a.name.localeCompare(b.name, 'vi');
+    });
+  }, [searchMatchedCandidates, validTiersSet, tierFilter, listSort, presetConfig.tiers]);
+
+  const groupedListCandidates = useMemo(() => {
+    if (listSort !== 'tier') return null;
+    const groups: {
+      key: string;
+      label: string;
+      gender: 'male' | 'female' | 'neutral';
+      items: PairingCandidate[];
+    }[] = [];
+    const byKey = new Map<string, (typeof groups)[number]>();
+
+    for (const player of filteredCandidates) {
+      const validTier =
+        player.pairingTier && validTiersSet.has(player.pairingTier) ? player.pairingTier : null;
+      const key = validTier ?? 'unassigned';
+      let bucket = byKey.get(key);
+      if (!bucket) {
+        const gender = validTier?.startsWith('M')
+          ? 'male'
+          : validTier?.startsWith('F')
+            ? 'female'
+            : 'neutral';
+        bucket = {
+          key,
+          label: validTier
+            ? presetConfig.shortLabels[validTier] || validTier
+            : tr('Chưa phân trình', 'Unassigned'),
+          gender,
+          items: [],
+        };
+        byKey.set(key, bucket);
+        groups.push(bucket);
+      }
+      bucket.items.push(player);
+    }
+
+    return groups;
+  }, [listSort, filteredCandidates, validTiersSet, presetConfig.shortLabels, tr]);
 
   const handleToggleMode = async (
     nextMode: PairingMode,
@@ -797,15 +883,23 @@ export default function TieredPairingPanel({
         <>
           <section
             className={s.pairingCard}
-            aria-label={tr('Cân bằng giỏ trình', 'Tier pot balance')}
+            aria-label={tr(
+              'Phân trình và cân bằng giỏ vận động viên',
+              'Player tiering and mirror-pot balance'
+            )}
           >
             <div className={s.pairingSectionHead}>
               <div>
-                <h3>{tr('Cân bằng quân số giữa các giỏ trình', 'Mirror-Pot Balance Check')}</h3>
+                <h3>
+                  {tr(
+                    `Phân trình & Cân bằng giỏ VĐV (${approvedCandidates.length})`,
+                    `Player Tiers & Mirror-Pot Balance (${approvedCandidates.length})`
+                  )}
+                </h3>
                 <p className={s.tabularCopy}>
                   {tr(
-                    `Tổng ${balance.totalPlayers} VĐV đã duyệt · Đã phân trình ${balance.assignedPlayers}/${balance.totalPlayers} · Dự kiến bốc chuẩn ${balance.strictPairsCount} đôi`,
-                    `${balance.totalPlayers} approved players · ${balance.assignedPlayers}/${balance.totalPlayers} tiered · ${balance.strictPairsCount} strict pairs ready`
+                    `Đã phân trình ${balance.assignedPlayers}/${balance.totalPlayers} · Dự kiến bốc chuẩn ${balance.strictPairsCount} đôi`,
+                    `${balance.assignedPlayers}/${balance.totalPlayers} tiered · ${balance.strictPairsCount} strict pairs ready`
                   )}
                   {mixedGenderCounts
                     ? tr(
@@ -822,75 +916,44 @@ export default function TieredPairingPanel({
                 </p>
               </div>
 
-              {balance.unassignedPlayers > 0 && !hasDrawMatches && !presetConfig.isMixed && (
-                <button
-                  type="button"
-                  className={s.navChip}
-                  disabled={Boolean(busyAction)}
-                  onClick={() => void handleBulkAssignUnassigned(presetConfig.tiers[0])}
+              <div className={s.pairingSectionTools}>
+                <div
+                  className={s.pairingViewToggle}
+                  role="group"
+                  aria-label={tr('Chế độ hiển thị danh sách phân trình', 'Roster view mode')}
                 >
-                  {tr(
-                    `Gán ${balance.unassignedPlayers} VĐV chưa xếp vào ${presetConfig.shortLabels[presetConfig.tiers[0]] || presetConfig.tiers[0]}`,
-                    `Assign ${balance.unassignedPlayers} unassigned to ${presetConfig.tiers[0]}`
-                  )}
-                </button>
-              )}
-            </div>
-
-            <div className={s.pairingRulesGrid}>
-              {balance.rules.map((rule) => {
-                const leftLabel = presetConfig.shortLabels[rule.leftTier] || rule.leftTier;
-                const rightLabel = presetConfig.shortLabels[rule.rightTier] || rule.rightTier;
-                const statusText =
-                  rule.surplusSide === 'balanced'
-                    ? tr(
-                        `Đã cân bằng · ${rule.possibleStrictPairs} đôi`,
-                        `Balanced · ${rule.possibleStrictPairs} pairs`
-                      )
-                    : rule.surplusSide === 'odd'
-                      ? tr(
-                          `Lẻ 1 VĐV giỏ ${leftLabel} (${rule.possibleStrictPairs} đôi)`,
-                          `Odd 1 player in ${leftLabel}`
-                        )
-                      : rule.surplusSide === 'left'
-                        ? tr(
-                            `Lệch ${rule.imbalance} (dư ${leftLabel} / thiếu ${rightLabel})`,
-                            `Short ${rule.imbalance} in ${rightLabel}`
-                          )
-                        : tr(
-                            `Lệch ${rule.imbalance} (dư ${rightLabel} / thiếu ${leftLabel})`,
-                            `Short ${rule.imbalance} in ${leftLabel}`
-                          );
-
-                return (
-                  <div
-                    key={`${rule.leftTier}-${rule.rightTier}`}
-                    className={s.pairingRuleBox}
-                    data-balanced={rule.surplusSide === 'balanced' ? 'true' : 'false'}
+                  <button
+                    type="button"
+                    aria-pressed={rosterView === 'pots'}
+                    onClick={() => setRosterView('pots')}
                   >
-                    <div className={s.pairingRulePair}>
-                      <Scale size={16} />
-                      <strong>
-                        {rule.selfPair
-                          ? `${leftLabel} ↔ ${leftLabel}`
-                          : `${leftLabel} ↔ ${rightLabel}`}
-                      </strong>
-                      <span className={s.pairingRuleCounts}>
-                        {rule.selfPair
-                          ? `${rule.leftCount} VĐV`
-                          : `${rule.leftCount} ${leftLabel} · ${rule.rightCount} ${rightLabel}`}
-                      </span>
-                    </div>
-                    <span
-                      className={
-                        rule.surplusSide === 'balanced' ? s.pairingBalanceOk : s.pairingBalanceWarn
-                      }
-                    >
-                      {statusText}
-                    </span>
-                  </div>
-                );
-              })}
+                    <Columns2 size={15} />
+                    <span>{tr('Bảng cặp giỏ', 'Mirror pots')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={rosterView === 'list'}
+                    onClick={() => setRosterView('list')}
+                  >
+                    <List size={15} />
+                    <span>{tr('Danh sách', 'List view')}</span>
+                  </button>
+                </div>
+
+                {balance.unassignedPlayers > 0 && !hasDrawMatches && !presetConfig.isMixed && (
+                  <button
+                    type="button"
+                    className={s.navChip}
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void handleBulkAssignUnassigned(presetConfig.tiers[0])}
+                  >
+                    {tr(
+                      `Gán ${balance.unassignedPlayers} VĐV chưa xếp vào ${presetConfig.shortLabels[presetConfig.tiers[0]] || presetConfig.tiers[0]}`,
+                      `Assign ${balance.unassignedPlayers} unassigned to ${presetConfig.tiers[0]}`
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
 
             {mixedGenderCounts &&
@@ -918,42 +981,21 @@ export default function TieredPairingPanel({
                 </span>
               </div>
             )}
-          </section>
 
-          <section
-            className={s.pairingCard}
-            aria-label={tr('Phân giỏ trình độ từng VĐV', 'Assign skill tiers to approved players')}
-          >
-            <div className={s.pairingSectionHead}>
-              <div>
-                <h3>
+            {pinStarterId && (
+              <div className={s.pairingPinBanner} role="status">
+                <Pin size={15} />
+                <span>
                   {tr(
-                    `Phân trình VĐV đã duyệt (${approvedCandidates.length})`,
-                    `Assign Player Tiers (${approvedCandidates.length})`
+                    `Đang chọn ${candidateById.get(pinStarterId)?.name || ''} để ghép cố định — bấm "Ghép" ở dòng VĐV thứ 2.`,
+                    `Selected ${candidateById.get(pinStarterId)?.name || ''} — click "Pair" on another player.`
                   )}
-                </h3>
-                <p>
-                  {tr(
-                    'Chạm 1 lần để đổi giỏ trình cho từng VĐV khi cần cân bằng quân số hoặc ghép cố định cặp đặc cách.',
-                    'Click any tier button to move boundary players between pots, or pin pre-matched pairs.'
-                  )}
-                </p>
+                </span>
+                <button type="button" onClick={() => setPinStarterId(null)}>
+                  <X size={15} />
+                </button>
               </div>
-              {pinStarterId && (
-                <div className={s.pairingPinBanner} role="status">
-                  <Pin size={15} />
-                  <span>
-                    {tr(
-                      `Đang chọn ${candidateById.get(pinStarterId)?.name || ''} để ghép cố định — bấm "Ghép với…" ở dòng VĐV thứ 2.`,
-                      `Selected ${candidateById.get(pinStarterId)?.name || ''} — click "Pair with..." on another player.`
-                    )}
-                  </span>
-                  <button type="button" onClick={() => setPinStarterId(null)}>
-                    <X size={15} />
-                  </button>
-                </div>
-              )}
-            </div>
+            )}
 
             {validPinnedPairs.length > 0 && (
               <div className={s.pinnedStrip}>
@@ -1002,44 +1044,69 @@ export default function TieredPairingPanel({
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </label>
+
+              {rosterView === 'list' && (
+                <div
+                  className={s.pairingSortToggle}
+                  role="group"
+                  aria-label={tr('Sắp xếp danh sách', 'Sort roster')}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={listSort === 'tier'}
+                    onClick={() => setListSort('tier')}
+                  >
+                    {tr('Theo trình', 'By tier')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={listSort === 'name'}
+                    onClick={() => setListSort('name')}
+                  >
+                    {tr('Tên A–Z', 'Name A–Z')}
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div
-              className={s.filterTabs}
-              role="group"
-              aria-label={tr('Lọc theo giỏ trình', 'Filter by tier')}
-            >
-              <button
-                type="button"
-                className={s.filterTab}
-                aria-pressed={tierFilter === 'all'}
-                onClick={() => setTierFilter('all')}
+            {rosterView === 'list' && (
+              <div
+                className={s.filterTabs}
+                role="group"
+                aria-label={tr('Lọc theo giỏ trình', 'Filter by tier')}
               >
-                <span>{tr('Tất cả', 'All')}</span>
-                <b>{approvedCandidates.length}</b>
-              </button>
-              <button
-                type="button"
-                className={s.filterTab}
-                aria-pressed={tierFilter === 'unassigned'}
-                onClick={() => setTierFilter('unassigned')}
-              >
-                <span>{tr('Chưa gán', 'Unassigned')}</span>
-                <b>{balance.unassignedPlayers}</b>
-              </button>
-              {presetConfig.tiers.map((tier) => (
                 <button
-                  key={tier}
                   type="button"
                   className={s.filterTab}
-                  aria-pressed={tierFilter === tier}
-                  onClick={() => setTierFilter(tier)}
+                  aria-pressed={tierFilter === 'all'}
+                  onClick={() => setTierFilter('all')}
                 >
-                  <span>{presetConfig.shortLabels[tier] || tier}</span>
-                  <b>{balance.countsByTier[tier]}</b>
+                  <span>{tr('Tất cả', 'All')}</span>
+                  <b>{approvedCandidates.length}</b>
                 </button>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  className={s.filterTab}
+                  aria-pressed={tierFilter === 'unassigned'}
+                  onClick={() => setTierFilter('unassigned')}
+                >
+                  <span>{tr('Chưa gán', 'Unassigned')}</span>
+                  <b>{balance.unassignedPlayers}</b>
+                </button>
+                {presetConfig.tiers.map((tier) => (
+                  <button
+                    key={tier}
+                    type="button"
+                    className={s.filterTab}
+                    aria-pressed={tierFilter === tier}
+                    onClick={() => setTierFilter(tier)}
+                  >
+                    <span>{presetConfig.shortLabels[tier] || tier}</span>
+                    <b>{balance.countsByTier[tier]}</b>
+                  </button>
+                ))}
+              </div>
+            )}
 
             {!approvedCandidates.length ? (
               <div className={s.emptyState}>
@@ -1061,211 +1128,824 @@ export default function TieredPairingPanel({
                   </button>
                 )}
               </div>
-            ) : !filteredCandidates.length ? (
+            ) : !searchMatchedCandidates.length ||
+              (rosterView === 'list' && !filteredCandidates.length) ? (
               <div className={s.emptyState}>
                 <UsersRound />
                 <p>
                   {tr('Không có VĐV nào khớp bộ lọc hiện tại.', 'No players match your filter.')}
                 </p>
               </div>
-            ) : (
-              <div className={s.tierRosterList}>
-                {filteredCandidates.map((player) => {
-                  const isPinned = pinnedIdSet.has(player.id);
-                  const isPinStarter = pinStarterId === player.id;
-                  return (
-                    <div
-                      key={player.id}
-                      className={s.tierRosterRow}
-                      data-pinned={isPinned ? 'true' : undefined}
-                    >
-                      <div className={s.tierPlayerInfo}>
-                        <strong>{player.name}</strong>
-                        <small>{player.club || tr('Tự do', 'Independent')}</small>
-                      </div>
+            ) : rosterView === 'pots' ? (
+              <div className={s.mirrorWorkspace}>
+                {unassignedPotCandidates.length > 0 && (
+                  <div className={s.unassignedInbox}>
+                    <div className={s.unassignedInboxHead}>
+                      <strong>
+                        {tr(
+                          `Chưa phân trình (${unassignedPotCandidates.length})`,
+                          `Unassigned players (${unassignedPotCandidates.length})`
+                        )}
+                      </strong>
+                      <span>
+                        {tr(
+                          'Chọn giỏ trình để đưa VĐV vào bảng đối ứng bên dưới.',
+                          'Assign a tier below to move players into opposing mirror pots.'
+                        )}
+                      </span>
+                    </div>
+                    <div className={s.tierRosterList}>
+                      {unassignedPotCandidates.map((player) => {
+                        const isPinned = pinnedIdSet.has(player.id);
+                        const isPinStarter = pinStarterId === player.id;
+                        const pinShowLabel = isPinned || isPinStarter || Boolean(pinStarterId);
+                        return (
+                          <div
+                            key={player.id}
+                            className={s.tierRosterRow}
+                            data-pinned={isPinned ? 'true' : undefined}
+                          >
+                            <div className={s.tierPlayerInfo}>
+                              <strong>{player.name}</strong>
+                              <small>{player.club || tr('Tự do', 'Independent')}</small>
+                            </div>
 
-                      {mixedTierSplit ? (
+                            {mixedTierSplit ? (
+                              <div
+                                className={s.tierMixedGroups}
+                                role="group"
+                                aria-label={tr(
+                                  `Chọn giỏ trình cho ${player.name}`,
+                                  `Select tier for ${player.name}`
+                                )}
+                              >
+                                {activePreset === 'xd_gender' ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className={s.tierChipBtn}
+                                      data-gender="male"
+                                      aria-pressed={player.pairingTier === 'M'}
+                                      aria-label={tr('Nam', 'Men')}
+                                      disabled={hasDrawMatches || Boolean(busyAction)}
+                                      onClick={() =>
+                                        void handleAssignTier(
+                                          player.id,
+                                          player.pairingTier === 'M' ? null : 'M'
+                                        )
+                                      }
+                                    >
+                                      {tr('Nam', 'Men')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={s.tierChipBtn}
+                                      data-gender="female"
+                                      aria-pressed={player.pairingTier === 'F'}
+                                      aria-label={tr('Nữ', 'Women')}
+                                      disabled={hasDrawMatches || Boolean(busyAction)}
+                                      onClick={() =>
+                                        void handleAssignTier(
+                                          player.id,
+                                          player.pairingTier === 'F' ? null : 'F'
+                                        )
+                                      }
+                                    >
+                                      {tr('Nữ', 'Women')}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div className={s.tierGenderTrack} data-gender="male">
+                                      <span className={s.tierGenderLabel}>{tr('Nam', 'Men')}</span>
+                                      {mixedTierSplit.male.map((tier) => (
+                                        <button
+                                          key={tier}
+                                          type="button"
+                                          className={s.tierChipBtn}
+                                          data-gender="male"
+                                          aria-pressed={player.pairingTier === tier}
+                                          aria-label={presetConfig.shortLabels[tier] || tier}
+                                          disabled={hasDrawMatches || Boolean(busyAction)}
+                                          onClick={() =>
+                                            void handleAssignTier(
+                                              player.id,
+                                              player.pairingTier === tier ? null : tier
+                                            )
+                                          }
+                                        >
+                                          {tier.slice(1)}
+                                        </button>
+                                      ))}
+                                    </div>
+
+                                    <div className={s.tierGenderTrack} data-gender="female">
+                                      <span className={s.tierGenderLabel}>{tr('Nữ', 'Women')}</span>
+                                      {mixedTierSplit.female.map((tier) => (
+                                        <button
+                                          key={tier}
+                                          type="button"
+                                          className={s.tierChipBtn}
+                                          data-gender="female"
+                                          aria-pressed={player.pairingTier === tier}
+                                          aria-label={presetConfig.shortLabels[tier] || tier}
+                                          disabled={hasDrawMatches || Boolean(busyAction)}
+                                          onClick={() =>
+                                            void handleAssignTier(
+                                              player.id,
+                                              player.pairingTier === tier ? null : tier
+                                            )
+                                          }
+                                        >
+                                          {tier.slice(1)}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            ) : (
+                              <div
+                                className={s.tierBtnGroup}
+                                role="group"
+                                aria-label={tr(
+                                  `Chọn giỏ trình cho ${player.name}`,
+                                  `Select tier for ${player.name}`
+                                )}
+                              >
+                                {presetConfig.tiers.map((tier) => (
+                                  <button
+                                    key={tier}
+                                    type="button"
+                                    className={s.tierChipBtn}
+                                    aria-pressed={player.pairingTier === tier}
+                                    disabled={hasDrawMatches || Boolean(busyAction)}
+                                    onClick={() =>
+                                      void handleAssignTier(
+                                        player.id,
+                                        player.pairingTier === tier ? null : tier
+                                      )
+                                    }
+                                  >
+                                    {presetConfig.shortLabels[tier] || tier}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className={s.quietActions}>
+                              <button
+                                type="button"
+                                className={s.quietPinBtn}
+                                data-active={isPinned || isPinStarter ? 'true' : undefined}
+                                data-compact={pinShowLabel ? 'false' : 'true'}
+                                aria-label={
+                                  isPinned
+                                    ? tr(`Bỏ ghép cứng ${player.name}`, `Unpin ${player.name}`)
+                                    : tr(`Ghép cứng ${player.name}`, `Pin ${player.name}`)
+                                }
+                                title={
+                                  isPinned
+                                    ? tr('Bỏ ghép cứng', 'Unpin pair')
+                                    : tr('Ghép cứng', 'Pin pair')
+                                }
+                                disabled={hasDrawMatches || Boolean(busyAction)}
+                                onClick={() => handlePinAction(player.id)}
+                              >
+                                <Pin size={14} />
+                                {pinShowLabel && (
+                                  <span>
+                                    {isPinned
+                                      ? tr('Đã khóa', 'Pinned')
+                                      : isPinStarter
+                                        ? tr('Đang chọn…', 'Selected')
+                                        : tr('Ghép', 'Pair')}
+                                  </span>
+                                )}
+                              </button>
+                              {onEditRegistration && (
+                                <button
+                                  type="button"
+                                  className={s.quietIconBtn}
+                                  aria-label={tr(`Sửa ${player.name}`, `Edit ${player.name}`)}
+                                  title={tr('Sửa thông tin VĐV', 'Edit player')}
+                                  disabled={Boolean(busyAction)}
+                                  onClick={() => onEditRegistration(player.id)}
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                              )}
+                              {onDeleteRegistration && (
+                                <button
+                                  type="button"
+                                  className={s.quietDeleteBtn}
+                                  aria-label={tr(`Xóa ${player.name}`, `Delete ${player.name}`)}
+                                  title={tr('Xóa VĐV', 'Delete player')}
+                                  disabled={hasDrawMatches || Boolean(busyAction)}
+                                  onClick={() => onDeleteRegistration(player.id)}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className={s.mirrorBandsStack}>
+                  {balance.rules.map((rule) => {
+                    const leftLabel = presetConfig.shortLabels[rule.leftTier] || rule.leftTier;
+                    const rightLabel = presetConfig.shortLabels[rule.rightTier] || rule.rightTier;
+                    const leftPlayers = potPlayersByTier.get(rule.leftTier) ?? [];
+                    const rightPlayers = rule.selfPair
+                      ? []
+                      : (potPlayersByTier.get(rule.rightTier) ?? []);
+                    const totalInSearch = leftPlayers.length + rightPlayers.length;
+                    const isEmptyBand =
+                      rule.leftCount === 0 && (rule.selfPair || rule.rightCount === 0);
+
+                    if (search.trim() && totalInSearch === 0) {
+                      return null;
+                    }
+
+                    const statusText =
+                      rule.surplusSide === 'balanced'
+                        ? tr(
+                            `Đã cân bằng · ${rule.possibleStrictPairs} đôi`,
+                            `Balanced · ${rule.possibleStrictPairs} pairs`
+                          )
+                        : rule.surplusSide === 'odd'
+                          ? tr(
+                              `Lẻ 1 VĐV giỏ ${leftLabel} (${rule.possibleStrictPairs} đôi)`,
+                              `Odd 1 player in ${leftLabel}`
+                            )
+                          : rule.surplusSide === 'left'
+                            ? tr(
+                                `Lệch ${rule.imbalance} (dư ${leftLabel} / thiếu ${rightLabel})`,
+                                `Short ${rule.imbalance} in ${rightLabel}`
+                              )
+                            : tr(
+                                `Lệch ${rule.imbalance} (dư ${rightLabel} / thiếu ${leftLabel})`,
+                                `Short ${rule.imbalance} in ${leftLabel}`
+                              );
+
+                    if (!search.trim() && isEmptyBand) {
+                      return (
                         <div
-                          className={s.tierMixedGroups}
-                          role="group"
-                          aria-label={tr(
-                            `Chọn giỏ trình cho ${player.name}`,
-                            `Select tier for ${player.name}`
-                          )}
+                          key={`${rule.leftTier}-${rule.rightTier}`}
+                          className={s.mirrorBandCollapsed}
                         >
-                          {activePreset === 'xd_gender' ? (
-                            <>
-                              <button
-                                type="button"
-                                className={s.tierChipBtn}
-                                data-gender="male"
-                                aria-pressed={player.pairingTier === 'M'}
-                                aria-label={tr('Nam', 'Men')}
-                                disabled={hasDrawMatches || Boolean(busyAction)}
-                                onClick={() =>
-                                  void handleAssignTier(
-                                    player.id,
-                                    player.pairingTier === 'M' ? null : 'M'
-                                  )
-                                }
-                              >
-                                {tr('Nam', 'Men')}
-                              </button>
-                              <button
-                                type="button"
-                                className={s.tierChipBtn}
-                                data-gender="female"
-                                aria-pressed={player.pairingTier === 'F'}
-                                aria-label={tr('Nữ', 'Women')}
-                                disabled={hasDrawMatches || Boolean(busyAction)}
-                                onClick={() =>
-                                  void handleAssignTier(
-                                    player.id,
-                                    player.pairingTier === 'F' ? null : 'F'
-                                  )
-                                }
-                              >
-                                {tr('Nữ', 'Women')}
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <div
-                                className={s.tierGenderTrack}
-                                data-gender="male"
-                                data-active={
-                                  player.pairingTier?.startsWith('M') ? 'true' : undefined
-                                }
-                              >
-                                <span className={s.tierGenderLabel}>{tr('Nam', 'Men')}</span>
-                                {mixedTierSplit.male.map((tier) => (
-                                  <button
-                                    key={tier}
-                                    type="button"
-                                    className={s.tierChipBtn}
-                                    data-gender="male"
-                                    aria-pressed={player.pairingTier === tier}
-                                    aria-label={presetConfig.shortLabels[tier] || tier}
-                                    disabled={hasDrawMatches || Boolean(busyAction)}
-                                    onClick={() =>
-                                      void handleAssignTier(
-                                        player.id,
-                                        player.pairingTier === tier ? null : tier
-                                      )
-                                    }
-                                  >
-                                    {tier.slice(1)}
-                                  </button>
-                                ))}
-                              </div>
-
-                              <div
-                                className={s.tierGenderTrack}
-                                data-gender="female"
-                                data-active={
-                                  player.pairingTier?.startsWith('F') ? 'true' : undefined
-                                }
-                              >
-                                <span className={s.tierGenderLabel}>{tr('Nữ', 'Women')}</span>
-                                {mixedTierSplit.female.map((tier) => (
-                                  <button
-                                    key={tier}
-                                    type="button"
-                                    className={s.tierChipBtn}
-                                    data-gender="female"
-                                    aria-pressed={player.pairingTier === tier}
-                                    aria-label={presetConfig.shortLabels[tier] || tier}
-                                    disabled={hasDrawMatches || Boolean(busyAction)}
-                                    onClick={() =>
-                                      void handleAssignTier(
-                                        player.id,
-                                        player.pairingTier === tier ? null : tier
-                                      )
-                                    }
-                                  >
-                                    {tier.slice(1)}
-                                  </button>
-                                ))}
-                              </div>
-                            </>
-                          )}
+                          <div className={s.pairingRulePair}>
+                            <Scale size={14} />
+                            <span>
+                              {rule.selfPair
+                                ? `${leftLabel} ↔ ${leftLabel}`
+                                : `${leftLabel} ↔ ${rightLabel}`}
+                            </span>
+                          </div>
+                          <small className={s.tabularCopy}>{tr('0 VĐV', '0 players')}</small>
                         </div>
-                      ) : (
-                        <div
-                          className={s.tierBtnGroup}
-                          role="group"
-                          aria-label={tr(
-                            `Chọn giỏ trình cho ${player.name}`,
-                            `Select tier for ${player.name}`
-                          )}
-                        >
-                          {presetConfig.tiers.map((tier) => (
-                            <button
-                              key={tier}
-                              type="button"
-                              className={s.tierChipBtn}
-                              aria-pressed={player.pairingTier === tier}
-                              disabled={hasDrawMatches || Boolean(busyAction)}
-                              onClick={() =>
-                                void handleAssignTier(
-                                  player.id,
-                                  player.pairingTier === tier ? null : tier
-                                )
+                      );
+                    }
+
+                    const renderPotColumn = (
+                      tierCode: TierCode,
+                      label: string,
+                      playersList: PairingCandidate[]
+                    ) => {
+                      const colGender = tierCode.startsWith('M')
+                        ? 'male'
+                        : tierCode.startsWith('F')
+                          ? 'female'
+                          : 'neutral';
+                      return (
+                        <div className={s.potColumn} data-gender={colGender}>
+                          <div className={s.potColumnHead} data-gender={colGender}>
+                            <strong>{label}</strong>
+                            <b className={s.tabularCopy}>{playersList.length}</b>
+                          </div>
+
+                          {playersList.length === 0 ? (
+                            <p className={s.potEmptyCol}>
+                              {tr(`Chưa có VĐV ở giỏ ${label}`, `No players in ${label}`)}
+                            </p>
+                          ) : (
+                            <div
+                              className={
+                                rule.selfPair
+                                  ? `${s.potPlayerList} ${s.potSingleGrid}`
+                                  : s.potPlayerList
                               }
                             >
-                              {presetConfig.shortLabels[tier] || tier}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                              {playersList.map((player, idx) => {
+                                const isPinned = pinnedIdSet.has(player.id);
+                                const isPinStarter = pinStarterId === player.id;
+                                const pinShowLabel =
+                                  isPinned || isPinStarter || Boolean(pinStarterId);
+                                const isFemale = Boolean(player.pairingTier?.startsWith('F'));
+                                const sameGenderTiers = mixedTierSplit
+                                  ? isFemale
+                                    ? mixedTierSplit.female
+                                    : mixedTierSplit.male
+                                  : presetConfig.tiers;
+                                const flippedTierCandidate = `${isFemale ? 'M' : 'F'}${player.pairingTier?.slice(1) || 'A'}`;
+                                const flippedTier = (
+                                  mixedTierSplit
+                                    ? validTiersSet.has(flippedTierCandidate as TierCode)
+                                      ? flippedTierCandidate
+                                      : isFemale
+                                        ? mixedTierSplit.male[0]
+                                        : mixedTierSplit.female[0]
+                                    : null
+                                ) as TierCode | null;
 
-                      <div className={s.tierRowActions}>
-                        <button
-                          type="button"
-                          className={s.pinActionBtn}
-                          data-active={isPinned || isPinStarter ? 'true' : undefined}
-                          disabled={hasDrawMatches || Boolean(busyAction)}
-                          onClick={() => handlePinAction(player.id)}
-                        >
-                          <Pin size={14} />
-                          <span>
-                            {isPinned
-                              ? tr('Đã khóa cặp', 'Pinned')
-                              : isPinStarter
-                                ? tr('Đang chọn…', 'Selected…')
-                                : pinStarterId
-                                  ? tr('Ghép với người này', 'Pair together')
-                                  : tr('Ghép cứng', 'Pin pair')}
+                                return (
+                                  <div
+                                    key={player.id}
+                                    className={s.potPlayerRow}
+                                    data-pinned={isPinned ? 'true' : undefined}
+                                  >
+                                    <span className={s.potIndex}>{idx + 1}</span>
+                                    <div className={s.tierPlayerInfo}>
+                                      <strong>{player.name}</strong>
+                                      <small>{player.club || tr('Tự do', 'Independent')}</small>
+                                    </div>
+
+                                    <div className={s.potRowControls}>
+                                      <div
+                                        className={s.potMiniTiers}
+                                        role="group"
+                                        aria-label={tr(
+                                          `Chọn giỏ trình cho ${player.name}`,
+                                          `Select tier for ${player.name}`
+                                        )}
+                                      >
+                                        {mixedTierSplit && activePreset === 'xd_gender' ? (
+                                          <>
+                                            <button
+                                              type="button"
+                                              className={s.potMiniTierBtn}
+                                              data-gender="male"
+                                              aria-pressed={player.pairingTier === 'M'}
+                                              aria-label={tr('Nam', 'Men')}
+                                              disabled={hasDrawMatches || Boolean(busyAction)}
+                                              onClick={() =>
+                                                void handleAssignTier(
+                                                  player.id,
+                                                  player.pairingTier === 'M' ? null : 'M'
+                                                )
+                                              }
+                                            >
+                                              {tr('Nam', 'Men')}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className={s.potMiniTierBtn}
+                                              data-gender="female"
+                                              aria-pressed={player.pairingTier === 'F'}
+                                              aria-label={tr('Nữ', 'Women')}
+                                              disabled={hasDrawMatches || Boolean(busyAction)}
+                                              onClick={() =>
+                                                void handleAssignTier(
+                                                  player.id,
+                                                  player.pairingTier === 'F' ? null : 'F'
+                                                )
+                                              }
+                                            >
+                                              {tr('Nữ', 'Women')}
+                                            </button>
+                                          </>
+                                        ) : mixedTierSplit ? (
+                                          <>
+                                            {sameGenderTiers.map((tier) => (
+                                              <button
+                                                key={tier}
+                                                type="button"
+                                                className={s.potMiniTierBtn}
+                                                data-gender={isFemale ? 'female' : 'male'}
+                                                aria-pressed={player.pairingTier === tier}
+                                                aria-label={presetConfig.shortLabels[tier] || tier}
+                                                disabled={hasDrawMatches || Boolean(busyAction)}
+                                                onClick={() =>
+                                                  void handleAssignTier(
+                                                    player.id,
+                                                    player.pairingTier === tier ? null : tier
+                                                  )
+                                                }
+                                              >
+                                                {tier.slice(1)}
+                                              </button>
+                                            ))}
+                                            {flippedTier && (
+                                              <button
+                                                type="button"
+                                                className={s.potGenderFlipBtn}
+                                                aria-label={
+                                                  isFemale
+                                                    ? tr(
+                                                        `Chuyển ${player.name} sang Nam`,
+                                                        `Switch ${player.name} to Men`
+                                                      )
+                                                    : tr(
+                                                        `Chuyển ${player.name} sang Nữ`,
+                                                        `Switch ${player.name} to Women`
+                                                      )
+                                                }
+                                                title={
+                                                  isFemale
+                                                    ? tr('Chuyển sang Nam', 'Switch to Men')
+                                                    : tr('Chuyển sang Nữ', 'Switch to Women')
+                                                }
+                                                disabled={hasDrawMatches || Boolean(busyAction)}
+                                                onClick={() =>
+                                                  void handleAssignTier(player.id, flippedTier)
+                                                }
+                                              >
+                                                <ArrowLeftRight size={11} />
+                                                <span>
+                                                  {isFemale ? tr('Nam', 'Men') : tr('Nữ', 'Women')}
+                                                </span>
+                                              </button>
+                                            )}
+                                          </>
+                                        ) : (
+                                          presetConfig.tiers.map((tier) => (
+                                            <button
+                                              key={tier}
+                                              type="button"
+                                              className={s.potMiniTierBtn}
+                                              aria-pressed={player.pairingTier === tier}
+                                              aria-label={presetConfig.shortLabels[tier] || tier}
+                                              disabled={hasDrawMatches || Boolean(busyAction)}
+                                              onClick={() =>
+                                                void handleAssignTier(
+                                                  player.id,
+                                                  player.pairingTier === tier ? null : tier
+                                                )
+                                              }
+                                            >
+                                              {presetConfig.shortLabels[tier] || tier}
+                                            </button>
+                                          ))
+                                        )}
+                                      </div>
+
+                                      <div className={s.quietActions}>
+                                        <button
+                                          type="button"
+                                          className={s.quietPinBtn}
+                                          data-active={
+                                            isPinned || isPinStarter ? 'true' : undefined
+                                          }
+                                          data-compact={pinShowLabel ? 'false' : 'true'}
+                                          aria-label={
+                                            isPinned
+                                              ? tr(
+                                                  `Bỏ ghép cứng ${player.name}`,
+                                                  `Unpin ${player.name}`
+                                                )
+                                              : tr(`Ghép cứng ${player.name}`, `Pin ${player.name}`)
+                                          }
+                                          title={
+                                            isPinned
+                                              ? tr('Bỏ ghép cứng', 'Unpin pair')
+                                              : tr('Ghép cứng', 'Pin pair')
+                                          }
+                                          disabled={hasDrawMatches || Boolean(busyAction)}
+                                          onClick={() => handlePinAction(player.id)}
+                                        >
+                                          <Pin size={13} />
+                                          {pinShowLabel && (
+                                            <span>
+                                              {isPinned
+                                                ? tr('Đã khóa', 'Pinned')
+                                                : isPinStarter
+                                                  ? tr('Chọn…', 'Picking')
+                                                  : tr('Ghép', 'Pair')}
+                                            </span>
+                                          )}
+                                        </button>
+                                        {onEditRegistration && (
+                                          <button
+                                            type="button"
+                                            className={s.quietIconBtn}
+                                            aria-label={tr(
+                                              `Sửa ${player.name}`,
+                                              `Edit ${player.name}`
+                                            )}
+                                            title={tr('Sửa thông tin VĐV', 'Edit player')}
+                                            disabled={Boolean(busyAction)}
+                                            onClick={() => onEditRegistration(player.id)}
+                                          >
+                                            <Pencil size={13} />
+                                          </button>
+                                        )}
+                                        {onDeleteRegistration && (
+                                          <button
+                                            type="button"
+                                            className={s.quietDeleteBtn}
+                                            aria-label={tr(
+                                              `Xóa ${player.name}`,
+                                              `Delete ${player.name}`
+                                            )}
+                                            title={tr('Xóa VĐV', 'Delete player')}
+                                            disabled={hasDrawMatches || Boolean(busyAction)}
+                                            onClick={() => onDeleteRegistration(player.id)}
+                                          >
+                                            <Trash2 size={13} />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    };
+
+                    return (
+                      <div
+                        key={`${rule.leftTier}-${rule.rightTier}`}
+                        className={s.mirrorBand}
+                        data-balanced={rule.surplusSide === 'balanced' ? 'true' : 'false'}
+                      >
+                        <div className={s.mirrorBandHead}>
+                          <div className={s.pairingRulePair}>
+                            <Scale size={15} />
+                            <strong>
+                              {rule.selfPair
+                                ? `${leftLabel} ↔ ${leftLabel}`
+                                : `${leftLabel} ↔ ${rightLabel}`}
+                            </strong>
+                            <span className={s.mirrorBandCount}>
+                              {rule.selfPair
+                                ? `${rule.leftCount} VĐV`
+                                : `${rule.leftCount} ${leftLabel} · ${rule.rightCount} ${rightLabel}`}
+                            </span>
+                          </div>
+                          <span
+                            className={
+                              rule.surplusSide === 'balanced'
+                                ? s.pairingBalanceOk
+                                : s.pairingBalanceWarn
+                            }
+                          >
+                            {statusText}
                           </span>
-                        </button>
-                        {onEditRegistration && (
-                          <button
-                            type="button"
-                            className={s.editRowBtn}
-                            aria-label={tr(`Sửa ${player.name}`, `Edit ${player.name}`)}
-                            disabled={Boolean(busyAction)}
-                            onClick={() => onEditRegistration(player.id)}
-                          >
-                            <Pencil size={14} />
-                            <span>{tr('Sửa', 'Edit')}</span>
-                          </button>
-                        )}
-                        {onDeleteRegistration && (
-                          <button
-                            type="button"
-                            className={s.deleteRowBtn}
-                            aria-label={tr(`Xóa ${player.name}`, `Delete ${player.name}`)}
-                            disabled={hasDrawMatches || Boolean(busyAction)}
-                            onClick={() => onDeleteRegistration(player.id)}
-                          >
-                            <Trash2 size={14} />
-                            <span>{tr('Xóa', 'Delete')}</span>
-                          </button>
+                        </div>
+
+                        {rule.selfPair ? (
+                          renderPotColumn(rule.leftTier, leftLabel, leftPlayers)
+                        ) : (
+                          <div className={s.mirrorColumns}>
+                            {renderPotColumn(rule.leftTier, leftLabel, leftPlayers)}
+                            {renderPotColumn(rule.rightTier, rightLabel, rightPlayers)}
+                          </div>
                         )}
                       </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className={s.tierListSections}>
+                {(
+                  groupedListCandidates ?? [
+                    {
+                      key: 'all-alpha',
+                      label: '',
+                      gender: 'neutral' as const,
+                      items: filteredCandidates,
+                    },
+                  ]
+                ).map((group) => (
+                  <div key={group.key} className={s.tierListGroup}>
+                    {group.label && (
+                      <div className={s.listGroupDivider} data-gender={group.gender}>
+                        <strong>{group.label}</strong>
+                        <span className={s.tabularCopy}>
+                          {group.items.length} {tr('VĐV', 'players')}
+                        </span>
+                      </div>
+                    )}
+                    <div className={s.tierRosterList}>
+                      {group.items.map((player) => {
+                        const isPinned = pinnedIdSet.has(player.id);
+                        const isPinStarter = pinStarterId === player.id;
+                        const pinShowLabel = isPinned || isPinStarter || Boolean(pinStarterId);
+                        const hasMaleTier = Boolean(player.pairingTier?.startsWith('M'));
+                        const hasFemaleTier = Boolean(player.pairingTier?.startsWith('F'));
+                        return (
+                          <div
+                            key={player.id}
+                            className={s.tierRosterRow}
+                            data-pinned={isPinned ? 'true' : undefined}
+                          >
+                            <div className={s.tierPlayerInfo}>
+                              <strong>{player.name}</strong>
+                              <small>{player.club || tr('Tự do', 'Independent')}</small>
+                            </div>
+
+                            {mixedTierSplit ? (
+                              <div
+                                className={s.tierMixedGroups}
+                                role="group"
+                                aria-label={tr(
+                                  `Chọn giỏ trình cho ${player.name}`,
+                                  `Select tier for ${player.name}`
+                                )}
+                              >
+                                {activePreset === 'xd_gender' ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className={s.tierChipBtn}
+                                      data-gender="male"
+                                      aria-pressed={player.pairingTier === 'M'}
+                                      aria-label={tr('Nam', 'Men')}
+                                      disabled={hasDrawMatches || Boolean(busyAction)}
+                                      onClick={() =>
+                                        void handleAssignTier(
+                                          player.id,
+                                          player.pairingTier === 'M' ? null : 'M'
+                                        )
+                                      }
+                                    >
+                                      {tr('Nam', 'Men')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={s.tierChipBtn}
+                                      data-gender="female"
+                                      aria-pressed={player.pairingTier === 'F'}
+                                      aria-label={tr('Nữ', 'Women')}
+                                      disabled={hasDrawMatches || Boolean(busyAction)}
+                                      onClick={() =>
+                                        void handleAssignTier(
+                                          player.id,
+                                          player.pairingTier === 'F' ? null : 'F'
+                                        )
+                                      }
+                                    >
+                                      {tr('Nữ', 'Women')}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div
+                                      className={s.tierGenderTrack}
+                                      data-gender="male"
+                                      data-active={hasMaleTier ? 'true' : undefined}
+                                      data-dimmed={hasFemaleTier ? 'true' : undefined}
+                                    >
+                                      <span className={s.tierGenderLabel}>{tr('Nam', 'Men')}</span>
+                                      {mixedTierSplit.male.map((tier) => (
+                                        <button
+                                          key={tier}
+                                          type="button"
+                                          className={s.tierChipBtn}
+                                          data-gender="male"
+                                          aria-pressed={player.pairingTier === tier}
+                                          aria-label={presetConfig.shortLabels[tier] || tier}
+                                          disabled={hasDrawMatches || Boolean(busyAction)}
+                                          onClick={() =>
+                                            void handleAssignTier(
+                                              player.id,
+                                              player.pairingTier === tier ? null : tier
+                                            )
+                                          }
+                                        >
+                                          {tier.slice(1)}
+                                        </button>
+                                      ))}
+                                    </div>
+
+                                    <div
+                                      className={s.tierGenderTrack}
+                                      data-gender="female"
+                                      data-active={hasFemaleTier ? 'true' : undefined}
+                                      data-dimmed={hasMaleTier ? 'true' : undefined}
+                                    >
+                                      <span className={s.tierGenderLabel}>{tr('Nữ', 'Women')}</span>
+                                      {mixedTierSplit.female.map((tier) => (
+                                        <button
+                                          key={tier}
+                                          type="button"
+                                          className={s.tierChipBtn}
+                                          data-gender="female"
+                                          aria-pressed={player.pairingTier === tier}
+                                          aria-label={presetConfig.shortLabels[tier] || tier}
+                                          disabled={hasDrawMatches || Boolean(busyAction)}
+                                          onClick={() =>
+                                            void handleAssignTier(
+                                              player.id,
+                                              player.pairingTier === tier ? null : tier
+                                            )
+                                          }
+                                        >
+                                          {tier.slice(1)}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            ) : (
+                              <div
+                                className={s.tierBtnGroup}
+                                role="group"
+                                aria-label={tr(
+                                  `Chọn giỏ trình cho ${player.name}`,
+                                  `Select tier for ${player.name}`
+                                )}
+                              >
+                                {presetConfig.tiers.map((tier) => (
+                                  <button
+                                    key={tier}
+                                    type="button"
+                                    className={s.tierChipBtn}
+                                    aria-pressed={player.pairingTier === tier}
+                                    disabled={hasDrawMatches || Boolean(busyAction)}
+                                    onClick={() =>
+                                      void handleAssignTier(
+                                        player.id,
+                                        player.pairingTier === tier ? null : tier
+                                      )
+                                    }
+                                  >
+                                    {presetConfig.shortLabels[tier] || tier}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className={s.quietActions}>
+                              <button
+                                type="button"
+                                className={s.quietPinBtn}
+                                data-active={isPinned || isPinStarter ? 'true' : undefined}
+                                data-compact={pinShowLabel ? 'false' : 'true'}
+                                aria-label={
+                                  isPinned
+                                    ? tr(`Bỏ ghép cứng ${player.name}`, `Unpin ${player.name}`)
+                                    : tr(`Ghép cứng ${player.name}`, `Pin ${player.name}`)
+                                }
+                                title={
+                                  isPinned
+                                    ? tr('Bỏ ghép cứng', 'Unpin pair')
+                                    : tr('Ghép cứng', 'Pin pair')
+                                }
+                                disabled={hasDrawMatches || Boolean(busyAction)}
+                                onClick={() => handlePinAction(player.id)}
+                              >
+                                <Pin size={14} />
+                                {pinShowLabel && (
+                                  <span>
+                                    {isPinned
+                                      ? tr('Đã khóa', 'Pinned')
+                                      : isPinStarter
+                                        ? tr('Đang chọn…', 'Selected')
+                                        : tr('Ghép', 'Pair')}
+                                  </span>
+                                )}
+                              </button>
+                              {onEditRegistration && (
+                                <button
+                                  type="button"
+                                  className={s.quietIconBtn}
+                                  aria-label={tr(`Sửa ${player.name}`, `Edit ${player.name}`)}
+                                  title={tr('Sửa thông tin VĐV', 'Edit player')}
+                                  disabled={Boolean(busyAction)}
+                                  onClick={() => onEditRegistration(player.id)}
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                              )}
+                              {onDeleteRegistration && (
+                                <button
+                                  type="button"
+                                  className={s.quietDeleteBtn}
+                                  aria-label={tr(`Xóa ${player.name}`, `Delete ${player.name}`)}
+                                  title={tr('Xóa VĐV', 'Delete player')}
+                                  disabled={hasDrawMatches || Boolean(busyAction)}
+                                  onClick={() => onDeleteRegistration(player.id)}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
             )}
           </section>

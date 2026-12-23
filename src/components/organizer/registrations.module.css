@@ -1780,6 +1780,34 @@
   border-color: #a8dcc0;
 }
 
+.tierGenderTrack[data-dimmed='true'] {
+  background: transparent;
+  border-color: #e4ece9;
+}
+
+.tierGenderTrack[data-dimmed='true'] .tierGenderLabel {
+  color: #47586b;
+}
+
+.tierGenderTrack[data-dimmed='true'] .tierChipBtn {
+  background: #f9fbfa;
+  border-color: #e1e8e5;
+  color: #47586b;
+}
+
+.tierRosterRow:hover .tierGenderTrack[data-dimmed='true'],
+.tierRosterRow:focus-within .tierGenderTrack[data-dimmed='true'] {
+  background: #f8fbfa;
+  border-color: #c5d4ce;
+}
+
+.tierRosterRow:hover .tierGenderTrack[data-dimmed='true'] .tierChipBtn,
+.tierRosterRow:focus-within .tierGenderTrack[data-dimmed='true'] .tierChipBtn {
+  background: #ffffff;
+  border-color: #c5d3cd;
+  color: var(--ink);
+}
+
 .tierGenderLabel {
   font-size: 12px;
   font-weight: 800;
@@ -1880,6 +1908,452 @@
   background: #e5f0ff;
   border-color: #9ec2ed;
   color: #103966;
+}
+
+.pairingSectionTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.pairingViewToggle,
+.pairingSortToggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 10px;
+  background: #eef4f1;
+  border: 1px solid #d5e0dc;
+  gap: 3px;
+}
+
+.pairingViewToggle button,
+.pairingSortToggle button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #263f54;
+  white-space: nowrap;
+}
+
+.pairingViewToggle button:hover,
+.pairingSortToggle button:hover {
+  color: var(--green);
+}
+
+.pairingViewToggle button[aria-pressed='true'],
+.pairingSortToggle button[aria-pressed='true'] {
+  background: #ffffff;
+  color: var(--green);
+  box-shadow: 0 1px 4px rgba(8, 22, 49, 0.08);
+}
+
+.mirrorWorkspace {
+  display: grid;
+  gap: 14px;
+}
+
+.unassignedInbox {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #e7d9b0;
+  background: #fcfaf2;
+}
+
+.unassignedInboxHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.unassignedInboxHead strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: #5c3a00;
+  font-variant-numeric: tabular-nums;
+}
+
+.unassignedInboxHead span {
+  font-size: 13px;
+  color: #4b5d70;
+}
+
+.mirrorBandsStack {
+  display: grid;
+  gap: 12px;
+}
+
+.mirrorBand {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.mirrorBand[data-balanced='false'] {
+  border-color: #e6cf98;
+}
+
+.mirrorBandHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 11px 14px;
+  background: #f8fbfa;
+  border-bottom: 1px solid #e8efec;
+}
+
+.mirrorBand[data-balanced='false'] .mirrorBandHead {
+  background: #fdf9ee;
+  border-bottom-color: #efe2be;
+}
+
+.mirrorBandCount {
+  font-size: 13px;
+  font-weight: 600;
+  color: #47586b;
+  font-variant-numeric: tabular-nums;
+}
+
+.mirrorBandCollapsed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border: 1px solid #e4ece9;
+  border-radius: 11px;
+  background: #f9fbfa;
+  color: #47586b;
+  font-size: 13px;
+}
+
+.mirrorBandCollapsed small {
+  font-size: 12px;
+  font-weight: 600;
+  color: #47586b;
+}
+
+.mirrorColumns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.potColumn {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  background: #ffffff;
+}
+
+.mirrorColumns > .potColumn:first-child {
+  border-right: 1px solid #e8efec;
+}
+
+.potColumnHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #edf2f0;
+  background: #f6f9f8;
+}
+
+.potColumnHead[data-gender='male'] {
+  background: #f2f7fd;
+  border-bottom-color: #dce8f6;
+}
+
+.potColumnHead[data-gender='female'] {
+  background: #f1faf5;
+  border-bottom-color: #d6efe0;
+}
+
+.potColumnHead strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.potColumnHead[data-gender='male'] strong {
+  color: #103966;
+}
+
+.potColumnHead[data-gender='female'] strong {
+  color: #0b5a36;
+}
+
+.potColumnHead b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: #ffffff;
+  border: 1px solid #d5e0dc;
+  font-size: 12px;
+  font-weight: 800;
+  color: #21384f;
+}
+
+.potEmptyCol {
+  padding: 16px 12px;
+  font-size: 13px;
+  color: #4b5d70;
+  text-align: center;
+}
+
+.potPlayerList {
+  display: grid;
+}
+
+.potSingleGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.potPlayerRow {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid #edf3f1;
+  min-width: 0;
+}
+
+.potPlayerList:not(.potSingleGrid) .potPlayerRow:last-child {
+  border-bottom: 0;
+}
+
+.potSingleGrid .potPlayerRow {
+  border-right: 1px solid #edf3f1;
+}
+
+.potSingleGrid .potPlayerRow:nth-child(2n) {
+  border-right: 0;
+}
+
+.potPlayerRow[data-pinned='true'] {
+  background: #f5f9ff;
+}
+
+.potIndex {
+  font-size: 12px;
+  font-weight: 700;
+  color: #4b5d70;
+  font-variant-numeric: tabular-nums;
+}
+
+.potRowControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.potMiniTiers {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.potMiniTierBtn,
+.potGenderFlipBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid #cfd9d5;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.potMiniTierBtn {
+  min-width: 28px;
+  padding: 0 7px;
+}
+
+.potGenderFlipBtn {
+  padding: 0 8px;
+  color: #35495e;
+  background: #f7faf9;
+  border-color: #d8e2de;
+}
+
+.potMiniTierBtn:hover:not(:disabled),
+.potGenderFlipBtn:hover:not(:disabled) {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.potMiniTierBtn[data-gender='male']:hover:not(:disabled) {
+  border-color: #103966;
+  color: #103966;
+}
+
+.potMiniTierBtn[aria-pressed='true'] {
+  background: var(--green);
+  border-color: var(--green);
+  color: #ffffff;
+}
+
+.potMiniTierBtn[data-gender='male'][aria-pressed='true'] {
+  background: #103966;
+  border-color: #103966;
+  color: #ffffff;
+}
+
+.potMiniTierBtn[data-gender='female'][aria-pressed='true'] {
+  background: #00783f;
+  border-color: #00783f;
+  color: #ffffff;
+}
+
+.potMiniTierBtn:disabled,
+.potGenderFlipBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.quietActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.quietPinBtn,
+.quietIconBtn,
+.quietDeleteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid #d5e0dc;
+  background: #ffffff;
+  color: #35495e;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.quietPinBtn[data-compact='true'],
+.quietIconBtn,
+.quietDeleteBtn {
+  width: 28px;
+  padding: 0;
+}
+
+.quietPinBtn:hover:not(:disabled),
+.quietIconBtn:hover:not(:disabled) {
+  border-color: #103966;
+  color: #103966;
+  background: #f2f7fd;
+}
+
+.quietPinBtn[data-active='true'] {
+  background: #e5f0ff;
+  border-color: #9ec2ed;
+  color: #103966;
+}
+
+.quietDeleteBtn:hover:not(:disabled) {
+  background: #ffecee;
+  border-color: #ebbbc0;
+  color: #9e202b;
+}
+
+.quietPinBtn:focus-visible,
+.quietIconBtn:focus-visible,
+.quietDeleteBtn:focus-visible,
+.potMiniTierBtn:focus-visible,
+.potGenderFlipBtn:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.quietPinBtn:disabled,
+.quietIconBtn:disabled,
+.quietDeleteBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tierListSections {
+  display: grid;
+  gap: 12px;
+}
+
+.tierListGroup {
+  display: grid;
+  gap: 6px;
+}
+
+.listGroupDivider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: #f5f9f7;
+  border: 1px solid #dde8e3;
+}
+
+.listGroupDivider[data-gender='male'] {
+  background: #f2f7fd;
+  border-color: #d6e4f5;
+}
+
+.listGroupDivider[data-gender='female'] {
+  background: #f1faf5;
+  border-color: #d1ede0;
+}
+
+.listGroupDivider strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.listGroupDivider[data-gender='male'] strong {
+  color: #103966;
+}
+
+.listGroupDivider[data-gender='female'] strong {
+  color: #0b5a36;
+}
+
+.listGroupDivider span {
+  font-size: 12px;
+  font-weight: 700;
+  color: #47586b;
 }
 
 .draftBox {
@@ -2139,7 +2613,61 @@
   color: #35495e;
 }
 
+@media (max-width: 820px) {
+  .mirrorColumns,
+  .potSingleGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .mirrorColumns > .potColumn:first-child {
+    border-right: 0;
+    border-bottom: 1px solid #e8efec;
+  }
+
+  .potSingleGrid .potPlayerRow {
+    border-right: 0;
+  }
+}
+
 @media (max-width: 760px) {
+  .pairingSectionTools {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pairingViewToggle {
+    flex: 1;
+  }
+
+  .pairingViewToggle button {
+    flex: 1;
+  }
+
+  .potPlayerRow {
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .potRowControls {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+
+  .potMiniTierBtn,
+  .potGenderFlipBtn,
+  .quietPinBtn,
+  .quietIconBtn,
+  .quietDeleteBtn {
+    min-height: 36px;
+    height: auto;
+  }
+
+  .quietPinBtn[data-compact='true'],
+  .quietIconBtn,
+  .quietDeleteBtn {
+    width: 36px;
+  }
+
   .workspaceTabs {
     display: flex;
     width: 100%;
