@@ -50,6 +50,8 @@ export interface TournamentWizardState {
   setCourtsCount: (val: number) => void;
   description: string;
   setDescription: (val: string) => void;
+  regulationsText: string;
+  setRegulationsText: (val: string) => void;
 
   // Step 1: Contact & Prize
   totalPrizePool: number;

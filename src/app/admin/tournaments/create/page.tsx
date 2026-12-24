@@ -162,6 +162,8 @@ function TournamentEditor() {
                 setCourtsCount={wizard.setCourtsCount}
                 description={wizard.description}
                 setDescription={wizard.setDescription}
+                regulationsText={wizard.regulationsText}
+                setRegulationsText={wizard.setRegulationsText}
                 totalPrizePool={wizard.totalPrizePool}
                 setTotalPrizePool={wizard.setTotalPrizePool}
                 contactPhone={wizard.contactPhone}

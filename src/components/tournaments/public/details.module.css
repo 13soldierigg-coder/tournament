@@ -234,6 +234,9 @@
   font-size: 14px;
   margin-top: 4px;
 }
+.event p {
+  font-variant-numeric: tabular-nums;
+}
 .event b {
   font-size: 18px;
   text-align: right;
@@ -294,6 +297,36 @@
 .row {
   padding: 20px 0;
   border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.pendingPair {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: #103966;
+  background: #eef4fa;
+  border: 1px solid #d4e1ef;
+  border-radius: 6px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+.rosterNote {
+  background: #f4f8fc;
+  border: 1px solid #d4e1ef;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 14px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #103966;
 }
 .row span {
   color: var(--green);
@@ -548,6 +581,9 @@
   }
   .fixture > div {
     font-size: 13px;
+  }
+  .rowMeta {
+    justify-content: flex-start;
   }
 }
 @media print {

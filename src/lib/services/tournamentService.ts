@@ -338,6 +338,8 @@ export interface CreateTournamentInput {
   endDate: string;
   courtsCount?: number;
   description?: string;
+  regulationsVi?: string[];
+  regulationsEn?: string[];
   totalPrizePool?: number;
   contactPhone?: string;
   contactEmail?: string;
@@ -374,6 +376,18 @@ export async function createTournamentWithEvents(
     Date.now().toString().slice(-4);
 
   const fallbackId = `tour-${Date.now()}`;
+  const defaultRegsVi = [
+    'Áp dụng luật thi đấu cầu lông hiện hành của BWF và Liên đoàn Cầu lông.',
+    'Vận động viên có mặt trước giờ thi đấu 30 phút để điểm danh và khởi động.',
+    'Trang phục và giày thi đấu chuẩn thể thao chuyên dụng.',
+  ];
+  const defaultRegsEn = [
+    'Matches played under current BWF regulations.',
+    'Athletes must arrive 30 minutes before match time for check-in.',
+    'Proper sports attire and non-marking badminton shoes required.',
+  ];
+  const resolvedRegsVi = input.regulationsVi ?? defaultRegsVi;
+  const resolvedRegsEn = input.regulationsEn ?? input.regulationsVi ?? defaultRegsEn;
 
   // Tạo đối tượng MockTournament hoàn chỉnh dựa trên chính xác thông tin BTC nhập vào
   const newTournament: MockTournament = {
@@ -398,16 +412,8 @@ export async function createTournamentWithEvents(
     totalPrizePool: typeof input.totalPrizePool === 'number' ? input.totalPrizePool : 0,
     descriptionVi: input.description || 'Giải đấu cầu lông mở rộng dành cho các VĐV.',
     descriptionEn: input.description || 'Open badminton tournament for all athletes.',
-    regulationsVi: [
-      'Áp dụng luật thi đấu cầu lông hiện hành của BWF và Liên đoàn Cầu lông.',
-      'Vận động viên có mặt trước giờ thi đấu 30 phút để điểm danh và khởi động.',
-      'Trang phục và giày thi đấu chuẩn thể thao chuyên dụng.',
-    ],
-    regulationsEn: [
-      'Matches played under current BWF regulations.',
-      'Athletes must arrive 30 minutes before match time for check-in.',
-      'Proper sports attire and non-marking badminton shoes required.',
-    ],
+    regulationsVi: resolvedRegsVi,
+    regulationsEn: resolvedRegsEn,
     prizeStructure:
       input.prizeStructure && input.prizeStructure.length > 0
         ? input.prizeStructure
@@ -494,6 +500,8 @@ export async function createTournamentWithEvents(
           total_prize_pool: input.totalPrizePool,
           prize_structure: input.prizeStructure,
           courts_count: input.courtsCount || 4,
+          regulations_vi: resolvedRegsVi,
+          regulations_en: resolvedRegsEn,
         },
       })
       .select('id')
@@ -578,6 +586,14 @@ export async function updateTournamentWithEvents(
   const existing = await getTournamentBySlug(slugOrId);
   const targetId = existing?.id || `tour-${Date.now()}`;
   const targetSlug = existing?.slug || slugOrId;
+  const resolvedRegsVi =
+    input.regulationsVi !== undefined ? input.regulationsVi : existing?.regulationsVi || [];
+  const resolvedRegsEn =
+    input.regulationsEn !== undefined
+      ? input.regulationsEn
+      : input.regulationsVi !== undefined
+        ? input.regulationsVi
+        : existing?.regulationsEn || resolvedRegsVi;
 
   const updatedTournament: MockTournament = {
     id: targetId,
@@ -605,16 +621,8 @@ export async function updateTournamentWithEvents(
         : existing?.totalPrizePool || 0,
     descriptionVi: input.description || existing?.descriptionVi || '',
     descriptionEn: input.description || existing?.descriptionEn || '',
-    regulationsVi: existing?.regulationsVi || [
-      'Áp dụng luật thi đấu cầu lông hiện hành của BWF và Liên đoàn Cầu lông.',
-      'Vận động viên có mặt trước giờ thi đấu 30 phút để điểm danh và khởi động.',
-      'Trang phục và giày thi đấu chuẩn thể thao chuyên dụng.',
-    ],
-    regulationsEn: existing?.regulationsEn || [
-      'Matches played under current BWF regulations.',
-      'Athletes must arrive 30 minutes before match time for check-in.',
-      'Proper sports attire and non-marking badminton shoes required.',
-    ],
+    regulationsVi: resolvedRegsVi,
+    regulationsEn: resolvedRegsEn,
     prizeStructure:
       input.prizeStructure && input.prizeStructure.length > 0
         ? input.prizeStructure
@@ -685,6 +693,8 @@ export async function updateTournamentWithEvents(
             contact_email: input.contactEmail,
             prize_structure: input.prizeStructure,
             total_prize_pool: input.totalPrizePool,
+            regulations_vi: resolvedRegsVi,
+            regulations_en: resolvedRegsEn,
           },
         })
         .eq('slug', targetSlug)

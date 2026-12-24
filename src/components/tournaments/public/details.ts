@@ -6,7 +6,13 @@ import { isSupabaseConfigured } from '@/lib/services/tournamentService';
 import type { MatchStatus, TournamentMatch } from '@/types/database';
 
 export type Details = MockTournament & { sample?: boolean };
-export type Entry = { id: string; event_id: string; name: string; club: string | null };
+export type Entry = {
+  id: string;
+  event_id: string;
+  name: string;
+  club: string | null;
+  entry_kind?: 'team' | 'individual';
+};
 export type Fixture = Court & { eventId: string; status: MatchStatus; time: string | null };
 export type Activity = { entries: Entry[]; fixtures: Fixture[] };
 
@@ -106,6 +112,36 @@ function previewActivity(t: Details): Activity {
   return { entries, fixtures };
 }
 
+async function fetchPublicEntries(
+  db: ReturnType<typeof createClient>,
+  tournamentId: string
+): Promise<{ data: Entry[] | null; error: unknown }> {
+  const rpcRes = await db.rpc('list_public_vt_entries', { p_tournament: tournamentId });
+  if (!rpcRes.error) {
+    const rows = ([...(rpcRes.data ?? [])] as Entry[]).sort((a, b) => {
+      const rankA = a.entry_kind === 'individual' ? 1 : 0;
+      const rankB = b.entry_kind === 'individual' ? 1 : 0;
+      if (rankA !== rankB) return rankA - rankB;
+      return a.name.localeCompare(b.name, 'vi');
+    });
+    return { data: rows, error: null };
+  }
+  const rpcCode =
+    typeof rpcRes.error === 'object' && rpcRes.error && 'code' in rpcRes.error
+      ? String((rpcRes.error as { code?: unknown }).code || '')
+      : '';
+  if (rpcCode !== 'PGRST202') {
+    return { data: null, error: rpcRes.error };
+  }
+  return db
+    .from('tournament_entries')
+    .select('id,event_id,name,club')
+    .eq('tournament_id', tournamentId)
+    .eq('status', 'confirmed')
+    .order('name')
+    .returns<Entry[]>();
+}
+
 export const isLocal = (t: Details) => !isSupabaseConfigured() || t.id.startsWith('tour-');
 export async function loadActivity(t: Details): Promise<Activity> {
   if (t.sample) return previewActivity(t);
@@ -133,13 +169,7 @@ export async function loadActivity(t: Details): Promise<Activity> {
     | 'points_b'
   >;
   const [roster, games] = await Promise.all([
-    db
-      .from('tournament_entries')
-      .select('id,event_id,name,club')
-      .eq('tournament_id', t.id)
-      .eq('status', 'confirmed')
-      .order('name')
-      .returns<Entry[]>(),
+    fetchPublicEntries(db, t.id),
     db
       .from('tournament_matches')
       .select(
@@ -152,7 +182,9 @@ export async function loadActivity(t: Details): Promise<Activity> {
   ]);
   if (roster.error || games.error) throw roster.error || games.error;
   const entries = roster.data ?? [];
-  const names = new Map(entries.map((e) => [e.id, e.name]));
+  const names = new Map(
+    entries.filter((e) => e.entry_kind !== 'individual').map((e) => [e.id, e.name])
+  );
   const fixtures = (games.data ?? []).map((m): Fixture => ({
     id: m.id,
     eventId: m.event_id,

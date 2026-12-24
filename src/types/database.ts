@@ -565,6 +565,16 @@ export type Database = {
         Args: { p_tournament_id: string };
         Returns: boolean;
       };
+      list_public_vt_entries: {
+        Args: { p_tournament: string };
+        Returns: {
+          id: string;
+          event_id: string;
+          name: string;
+          club: string | null;
+          entry_kind: 'team' | 'individual';
+        }[];
+      };
       athlete_checkout: {
         Args: {
           p_event: string;

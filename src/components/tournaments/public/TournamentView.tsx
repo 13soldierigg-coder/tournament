@@ -241,6 +241,8 @@ function Page({ t }: { t: Details }) {
         (!filter || filter === r.event_id) &&
         normalize(r.name + ' ' + (r.club ?? '')).includes(normalize(search))
     ) ?? [];
+  const individualCount = roster.filter((r) => r.entry_kind === 'individual').length;
+  const teamCount = roster.length - individualCount;
   const matches = activity?.fixtures.filter((m) => !filter || m.eventId === filter) ?? [];
   const eventsWithDiagram = t.events.filter((ev) => board?.matches.some((m) => m.event === ev.id));
   const activeDiagramEventId =
@@ -377,8 +379,18 @@ function Page({ t }: { t: Details }) {
                     const tiered = tieredPairing(e);
                     const perPlayer = singles || tiered;
                     const Icon = singles ? UserRound : UsersRound;
-                    const count = activity?.entries.filter((r) => r.event_id === e.id).length ?? 0;
-                    const full = e.maxEntries > 0 && count >= e.maxEntries;
+                    const eventEntries = activity?.entries.filter((r) => r.event_id === e.id) ?? [];
+                    const playerSlotsUsed = tiered
+                      ? eventEntries.reduce(
+                          (sum, r) => sum + (r.entry_kind === 'individual' ? 1 : 2),
+                          0
+                        )
+                      : eventEntries.length;
+                    const full =
+                      e.maxEntries > 0 &&
+                      (tiered
+                        ? playerSlotsUsed >= e.maxEntries * 2
+                        : playerSlotsUsed >= e.maxEntries);
                     return (
                       <article className={s.event} key={e.id}>
                         <div className={s.mark}>
@@ -392,18 +404,26 @@ function Page({ t }: { t: Details }) {
                               tiered && (en ? 'Tiered pairing draw' : 'Chia trình ghép cặp'),
                               e.maxEntries > 0 &&
                                 (tiered
-                                  ? en
-                                    ? `Up to ${e.maxEntries * 2} players (${e.maxEntries} pairs)`
-                                    : `Tối đa ${e.maxEntries * 2} VĐV (${e.maxEntries} đôi)`
-                                  : (en ? 'Up to ' : 'Tối đa ') +
-                                    e.maxEntries +
-                                    (singles
-                                      ? en
-                                        ? '\u00a0players'
-                                        : '\u00a0VĐV'
-                                      : en
-                                        ? '\u00a0pairs'
-                                        : '\u00a0đôi')),
+                                  ? playerSlotsUsed > 0
+                                    ? en
+                                      ? `${playerSlotsUsed}/${e.maxEntries * 2} players (${e.maxEntries} pairs)`
+                                      : `Đã duyệt ${playerSlotsUsed}/${e.maxEntries * 2} VĐV (${e.maxEntries} đôi)`
+                                    : en
+                                      ? `Up to ${e.maxEntries * 2} players (${e.maxEntries} pairs)`
+                                      : `Tối đa ${e.maxEntries * 2} VĐV (${e.maxEntries} đôi)`
+                                  : playerSlotsUsed > 0
+                                    ? en
+                                      ? `${playerSlotsUsed}/${e.maxEntries}\u00a0${singles ? 'players' : 'pairs'}`
+                                      : `Đã duyệt ${playerSlotsUsed}/${e.maxEntries}\u00a0${singles ? 'VĐV' : 'đôi'}`
+                                    : (en ? 'Up to ' : 'Tối đa ') +
+                                      e.maxEntries +
+                                      (singles
+                                        ? en
+                                          ? '\u00a0players'
+                                          : '\u00a0VĐV'
+                                        : en
+                                          ? '\u00a0pairs'
+                                          : '\u00a0đôi')),
                             ]
                               .filter(Boolean)
                               .join(' · ')}
@@ -701,13 +721,31 @@ function Page({ t }: { t: Details }) {
                           )}
                         </>
                       )}
+                      {individualCount > 0 && (
+                        <p className={s.rosterNote}>
+                          {teamCount > 0
+                            ? en
+                              ? `${teamCount} confirmed pairs · ${individualCount} approved players awaiting pairing draw`
+                              : `${teamCount} đôi đã chốt · ${individualCount} VĐV đã duyệt đang chờ bốc thăm ghép cặp`
+                            : en
+                              ? `${individualCount} approved players · Pairs will be formed in the tiered pairing draw`
+                              : `${individualCount} VĐV đã duyệt · Sẽ ghép đôi khi BTC bốc thăm chia trình`}
+                        </p>
+                      )}
                       {roster.map((r) => (
                         <div className={s.row} key={r.id}>
                           <div>
                             <h3>{r.name}</h3>
-                            <p>{r.club}</p>
+                            {r.club && <p>{r.club}</p>}
                           </div>
-                          <span>{title(r.event_id)}</span>
+                          <div className={s.rowMeta}>
+                            {r.entry_kind === 'individual' && (
+                              <em className={s.pendingPair}>
+                                {en ? 'Awaiting pairing' : 'Chờ ghép cặp'}
+                              </em>
+                            )}
+                            <span>{title(r.event_id)}</span>
+                          </div>
                         </div>
                       ))}
                       {!roster.length && (

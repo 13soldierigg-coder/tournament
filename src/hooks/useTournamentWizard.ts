@@ -25,6 +25,14 @@ function dateInVietnam(daysAhead = 0) {
   return new Date(Date.now() + (daysAhead * 24 + 7) * 3600000).toISOString().slice(0, 10);
 }
 
+/** Splits multiline regulation input into clean numbered clauses without duplicate prefixes. */
+export function parseRegulationLines(raw: string): string[] {
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, '').trim())
+    .filter(Boolean);
+}
+
 export function useTournamentWizard(): TournamentWizardState {
   const { locale } = useLanguage();
   const isEn = locale === 'en';
@@ -47,6 +55,13 @@ export function useTournamentWizard(): TournamentWizardState {
   const [courtsCount, setCourtsCount] = useState(4);
   const [description, setDescription] = useState(
     'Giải đấu phong trào và bán chuyên quy mô toàn quốc.'
+  );
+  const [regulationsText, setRegulationsText] = useState(
+    [
+      'Áp dụng luật thi đấu cầu lông hiện hành của BWF.',
+      'Vận động viên có mặt trước giờ thi đấu 20 phút để điểm danh và khởi động.',
+      'Trang phục thể thao lịch sự, mang giày đế không để lại vết trên mặt sân.',
+    ].join('\n')
   );
 
   // Step 1: Contact & Prize Info
@@ -142,6 +157,7 @@ export function useTournamentWizard(): TournamentWizardState {
         if (tour.descriptionVi || tour.descriptionEn) {
           setDescription(tour.descriptionVi || tour.descriptionEn);
         }
+        setRegulationsText((tour.regulationsVi ?? []).join('\n'));
         if (typeof tour.totalPrizePool === 'number') {
           setTotalPrizePool(tour.totalPrizePool);
         }
@@ -335,6 +351,7 @@ export function useTournamentWizard(): TournamentWizardState {
     }
     setIsSubmitting(true);
     try {
+      const parsedRegulations = parseRegulationLines(regulationsText);
       const payload: CreateTournamentInput = {
         name: tournamentName,
         organizer,
@@ -344,6 +361,8 @@ export function useTournamentWizard(): TournamentWizardState {
         endDate,
         courtsCount,
         description,
+        regulationsVi: parsedRegulations,
+        regulationsEn: parsedRegulations,
         totalPrizePool,
         contactPhone,
         contactEmail,
@@ -482,6 +501,8 @@ export function useTournamentWizard(): TournamentWizardState {
     setCourtsCount,
     description,
     setDescription,
+    regulationsText,
+    setRegulationsText,
     totalPrizePool,
     setTotalPrizePool,
     contactPhone,

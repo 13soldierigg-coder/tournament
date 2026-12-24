@@ -24,6 +24,8 @@ type GeneralInfoStepProps = Pick<
   | 'setCourtsCount'
   | 'description'
   | 'setDescription'
+  | 'regulationsText'
+  | 'setRegulationsText'
   | 'totalPrizePool'
   | 'setTotalPrizePool'
   | 'contactPhone'
@@ -156,15 +158,32 @@ export function GeneralInfoStep(props: GeneralInfoStepProps) {
 
       <div className={s.field}>
         <label htmlFor="tour-desc" className={s.label}>
-          Mô tả &amp; Ghi chú điều lệ
+          Mô tả ngắn giới thiệu giải
         </label>
         <textarea
           id="tour-desc"
-          rows={3}
+          rows={2}
           value={props.description}
           onChange={(e) => props.setDescription(e.target.value)}
           className={s.textarea}
         />
+      </div>
+
+      <div className={s.field}>
+        <label htmlFor="tour-regulations" className={s.label}>
+          Điều lệ giải (hiển thị tại tab Điều lệ &amp; bản in PDF)
+        </label>
+        <textarea
+          id="tour-regulations"
+          rows={7}
+          value={props.regulationsText}
+          onChange={(e) => props.setRegulationsText(e.target.value)}
+          placeholder="Mỗi dòng tương ứng 1 điều khoản (hệ thống tự đánh số 1, 2, 3... ở tab Điều lệ)."
+          className={s.textarea}
+        />
+        <span className={s.hint}>
+          Mỗi dòng 1 mục; hệ thống tự động đánh số thứ tự ở tab Điều lệ và khi bấm In / Lưu PDF.
+        </span>
       </div>
 
       <div className={s.sectionDivider}>
