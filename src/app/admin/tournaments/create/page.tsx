@@ -158,6 +158,10 @@ function TournamentEditor() {
                 setStartDate={wizard.setStartDate}
                 endDate={wizard.endDate}
                 setEndDate={wizard.setEndDate}
+                registrationDeadlineDate={wizard.registrationDeadlineDate}
+                setRegistrationDeadlineDate={wizard.setRegistrationDeadlineDate}
+                registrationDeadlineTime={wizard.registrationDeadlineTime}
+                setRegistrationDeadlineTime={wizard.setRegistrationDeadlineTime}
                 courtsCount={wizard.courtsCount}
                 setCourtsCount={wizard.setCourtsCount}
                 description={wizard.description}

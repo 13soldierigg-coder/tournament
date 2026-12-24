@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TournamentView from './TournamentView';
 import type { Board } from '@/components/competition/engine';
@@ -204,10 +204,11 @@ describe('TournamentView fixtures & diagram integration', () => {
     expect(screen.getByText('Sơ đồ thi đấu · Đôi Nam Nữ')).toBeInTheDocument();
   });
 
-  it('displays approved unpaired athletes in Danh sách VĐV and counts tiered slots against 2 * maxEntries', async () => {
+  it('splits approved unpaired Mixed Doubles athletes into VĐV Nam and VĐV Nữ columns and formats deadline DD/MM/YYYY HH:mm', async () => {
     mocks.tour = {
       ...defaultTour,
       status: 'registration_open',
+      registrationDeadline: '2026-12-26 16:59:59.999+00',
       events: [
         {
           id: 'ev-xd',
@@ -230,6 +231,7 @@ describe('TournamentView fixtures & diagram integration', () => {
         name: `VĐV ${idx + 1}`,
         club: 'CLB VT',
         entry_kind: 'individual' as const,
+        gender: idx < 8 ? ('male' as const) : ('female' as const),
       })),
       fixtures: [],
     };
@@ -238,13 +240,20 @@ describe('TournamentView fixtures & diagram integration', () => {
     render(<TournamentView />);
 
     expect(await screen.findByText(/Đã duyệt 16\/32 VĐV \(16 đôi\)/)).toBeInTheDocument();
+    expect(screen.getByText('26/12/2026 23:59')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Đăng ký' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'VĐV' }));
 
     expect(
-      await screen.findByText('16 VĐV đã duyệt · Sẽ ghép đôi khi BTC bốc thăm chia trình')
+      await screen.findByText(
+        '16 VĐV đã duyệt (8 Nam · 8 Nữ) · Sẽ ghép đôi khi BTC bốc thăm chia trình'
+      )
     ).toBeInTheDocument();
+    const maleHeading = screen.getByText('VĐV Nam');
+    const femaleHeading = screen.getByText('VĐV Nữ');
+    expect(within(maleHeading.parentElement!).getByText('8')).toBeInTheDocument();
+    expect(within(femaleHeading.parentElement!).getByText('8')).toBeInTheDocument();
     expect(screen.getByText('VĐV 1')).toBeInTheDocument();
     expect(screen.getByText('VĐV 16')).toBeInTheDocument();
     expect(screen.getAllByText('Chờ ghép cặp')).toHaveLength(16);

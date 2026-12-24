@@ -46,6 +46,10 @@ export interface TournamentWizardState {
   setStartDate: (val: string) => void;
   endDate: string;
   setEndDate: (val: string) => void;
+  registrationDeadlineDate: string;
+  setRegistrationDeadlineDate: (val: string) => void;
+  registrationDeadlineTime: string;
+  setRegistrationDeadlineTime: (val: string) => void;
   courtsCount: number;
   setCourtsCount: (val: number) => void;
   description: string;

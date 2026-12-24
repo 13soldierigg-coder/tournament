@@ -31,8 +31,10 @@ describe('parseRegulationLines', () => {
 });
 
 describe('GeneralInfoStep', () => {
-  it('renders dedicated description and regulations fields and updates regulationsText', () => {
+  it('renders dedicated description, DD/MM/YYYY deadline, and regulations fields', () => {
     const setRegulationsText = vi.fn();
+    const setRegistrationDeadlineDate = vi.fn();
+    const setRegistrationDeadlineTime = vi.fn();
     render(
       <GeneralInfoStep
         tournamentName="Giải Cầu Lông Nội Bộ Tổng Kết Cuối Năm 2026"
@@ -45,6 +47,10 @@ describe('GeneralInfoStep', () => {
         setStartDate={vi.fn()}
         endDate="2026-12-27"
         setEndDate={vi.fn()}
+        registrationDeadlineDate="2026-12-26"
+        setRegistrationDeadlineDate={setRegistrationDeadlineDate}
+        registrationDeadlineTime="23:59"
+        setRegistrationDeadlineTime={setRegistrationDeadlineTime}
         courtsCount={4}
         setCourtsCount={vi.fn()}
         description="Giải đấu nội bộ 2 nhóm gắn kết tình anh em."
@@ -73,6 +79,17 @@ describe('GeneralInfoStep', () => {
         setBranch={vi.fn()}
       />
     );
+
+    expect(screen.getByLabelText(/Ngày Bắt Đầu/i)).toHaveValue('27/12/2026');
+    const deadlineDateInput = screen.getByLabelText(/Hạn Chốt Đăng Ký/i);
+    expect(deadlineDateInput).toHaveValue('26/12/2026');
+    fireEvent.change(deadlineDateInput, { target: { value: '25/12/2026' } });
+    expect(setRegistrationDeadlineDate).toHaveBeenCalledWith('2026-12-25');
+
+    const deadlineTimeInput = screen.getByLabelText(/Giờ Khóa Đăng Ký/i);
+    expect(deadlineTimeInput).toHaveValue('23:59');
+    fireEvent.change(deadlineTimeInput, { target: { value: '20:00' } });
+    expect(setRegistrationDeadlineTime).toHaveBeenCalledWith('20:00');
 
     expect(screen.getByLabelText('Mô tả ngắn giới thiệu giải')).toBeInTheDocument();
     const regsBox = screen.getByLabelText('Điều lệ giải (hiển thị tại tab Điều lệ & bản in PDF)');

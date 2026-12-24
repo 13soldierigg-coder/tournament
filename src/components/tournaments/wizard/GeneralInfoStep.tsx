@@ -1,12 +1,75 @@
 'use client';
 
 import React from 'react';
-import { Trophy, MapPin, Calendar, Award, PhoneCall, CreditCard, QrCode } from 'lucide-react';
+import {
+  Trophy,
+  MapPin,
+  Calendar,
+  Clock3,
+  Award,
+  PhoneCall,
+  CreditCard,
+  QrCode,
+} from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useLanguage } from '@/i18n';
 import { SUPPORTED_BANKS } from '@/data/mockTournaments';
+import { ddMmYyyyToIso, isoToDdMmYyyy } from '@/lib/vnDateTime';
 import { TournamentWizardState } from './types';
 import s from './wizard.module.css';
+
+function VnDateField({
+  id,
+  value,
+  onChange,
+  className,
+}: {
+  id: string;
+  value: string;
+  onChange: (isoDate: string) => void;
+  className: string;
+}) {
+  const [draft, setDraft] = React.useState(() => isoToDdMmYyyy(value));
+
+  React.useEffect(() => {
+    setDraft(isoToDdMmYyyy(value));
+  }, [value]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let next = e.target.value;
+    if (/^\d{8}$/.test(next)) {
+      next = `${next.slice(0, 2)}/${next.slice(2, 4)}/${next.slice(4, 8)}`;
+    }
+    setDraft(next);
+    const parsed = ddMmYyyyToIso(next);
+    if (parsed) {
+      onChange(parsed);
+    }
+  };
+
+  const handleBlur = () => {
+    const parsed = ddMmYyyyToIso(draft);
+    if (parsed) {
+      onChange(parsed);
+      setDraft(isoToDdMmYyyy(parsed));
+    } else {
+      setDraft(isoToDdMmYyyy(value));
+    }
+  };
+
+  return (
+    <input
+      id={id}
+      type="text"
+      inputMode="numeric"
+      placeholder="DD/MM/YYYY"
+      value={draft}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      className={className}
+    />
+  );
+}
 
 type GeneralInfoStepProps = Pick<
   TournamentWizardState,
@@ -20,6 +83,10 @@ type GeneralInfoStepProps = Pick<
   | 'setStartDate'
   | 'endDate'
   | 'setEndDate'
+  | 'registrationDeadlineDate'
+  | 'setRegistrationDeadlineDate'
+  | 'registrationDeadlineTime'
+  | 'setRegistrationDeadlineTime'
   | 'courtsCount'
   | 'setCourtsCount'
   | 'description'
@@ -129,11 +196,10 @@ export function GeneralInfoStep(props: GeneralInfoStepProps) {
           </label>
           <div className={s.inputWrap}>
             <Calendar className={s.inputIcon} />
-            <input
+            <VnDateField
               id="tour-start"
-              type="date"
               value={props.startDate}
-              onChange={(e) => props.setStartDate(e.target.value)}
+              onChange={props.setStartDate}
               className={`${s.input} ${s.inputWithIcon} ${s.tabularInput}`}
             />
           </div>
@@ -145,14 +211,54 @@ export function GeneralInfoStep(props: GeneralInfoStepProps) {
           </label>
           <div className={s.inputWrap}>
             <Calendar className={s.inputIcon} />
-            <input
+            <VnDateField
               id="tour-end"
-              type="date"
               value={props.endDate}
-              onChange={(e) => props.setEndDate(e.target.value)}
+              onChange={props.setEndDate}
               className={`${s.input} ${s.inputWithIcon} ${s.tabularInput}`}
             />
           </div>
+        </div>
+
+        <div className={s.field}>
+          <label htmlFor="tour-reg-deadline-date" className={s.label}>
+            Hạn Chốt Đăng Ký (DD/MM/YYYY) <span className={s.req}>*</span>
+          </label>
+          <div className={s.inputWrap}>
+            <Calendar className={s.inputIcon} />
+            <VnDateField
+              id="tour-reg-deadline-date"
+              value={props.registrationDeadlineDate}
+              onChange={props.setRegistrationDeadlineDate}
+              className={`${s.input} ${s.inputWithIcon} ${s.tabularInput}`}
+            />
+          </div>
+          <span className={s.hint}>
+            Mặc định 23:59 trước ngày khai mạc 1 ngày (giờ Việt Nam UTC+7).
+          </span>
+        </div>
+
+        <div className={s.field}>
+          <label htmlFor="tour-reg-deadline-time" className={s.label}>
+            Giờ Khóa Đăng Ký (24h) <span className={s.req}>*</span>
+          </label>
+          <div className={s.inputWrap}>
+            <Clock3 className={s.inputIcon} />
+            <input
+              id="tour-reg-deadline-time"
+              type="text"
+              inputMode="numeric"
+              placeholder="23:59"
+              value={props.registrationDeadlineTime}
+              onChange={(e) => props.setRegistrationDeadlineTime(e.target.value)}
+              onBlur={(e) => {
+                const match = e.target.value.trim().match(/^(\d):([0-5]\d)$/);
+                if (match) props.setRegistrationDeadlineTime(`0${match[1]}:${match[2]}`);
+              }}
+              className={`${s.input} ${s.inputWithIcon} ${s.tabularInput}`}
+            />
+          </div>
+          <span className={s.hint}>Ví dụ 23:59 hoặc 18:00 (định dạng 24 giờ).</span>
         </div>
       </div>
 

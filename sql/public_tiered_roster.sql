@@ -1,7 +1,9 @@
 -- Apply after sql/tiered_pairing_draw.sql and sql/manage_vt_registrations.sql.
 -- Exposes confirmed entries AND approved unpaired tiered-event athletes for public tournament pages
--- without leaking any athlete PII (phone, email, payment_ref, notes, admin_notes, or internal pairing_tier).
+-- including public gender ('male' | 'female' | null) without leaking athlete PII or internal skill tiers (A/B/C/D).
 begin;
+
+drop function if exists public.list_public_vt_entries(uuid);
 
 create or replace function public.list_public_vt_entries(p_tournament uuid)
 returns table (
@@ -9,7 +11,8 @@ returns table (
   event_id uuid,
   name text,
   club text,
-  entry_kind text
+  entry_kind text,
+  gender text
 )
 language sql
 stable
@@ -33,7 +36,8 @@ as $$
     te.event_id,
     te.name,
     te.club,
-    'team'::text as entry_kind
+    'team'::text as entry_kind,
+    null::text as gender
   from public.tournament_entries te
   join visible_tournament vt on vt.id = te.tournament_id
   where te.status = 'confirmed'
@@ -45,7 +49,15 @@ as $$
     r.event_id,
     coalesce(nullif(trim(a.full_name), ''), nullif(trim(r.team_name), ''), 'VĐV') as name,
     coalesce(nullif(trim(r.club), ''), nullif(trim(a.club), '')) as club,
-    'individual'::text as entry_kind
+    'individual'::text as entry_kind,
+    case
+      when e.event_type in ('ms', 'md') then 'male'
+      when e.event_type in ('ws', 'wd') then 'female'
+      when r.pairing_tier in ('M', 'MA', 'MB', 'MC', 'MD') then 'male'
+      when r.pairing_tier in ('F', 'FA', 'FB', 'FC', 'FD') then 'female'
+      when a.gender in ('male', 'female') then a.gender
+      else null
+    end as gender
   from public.tournament_registrations r
   join visible_tournament vt on vt.id = r.tournament_id
   join public.tournament_events e

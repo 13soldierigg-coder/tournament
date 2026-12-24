@@ -19,6 +19,12 @@ import {
   GroupAdvancementRule,
 } from '@/engine';
 import { SUPPORTED_BANKS } from '@/data/mockTournaments';
+import {
+  buildVnDeadlineIso,
+  extractVnDeadlineParts,
+  isValidTime24,
+  shiftIsoDate,
+} from '@/lib/vnDateTime';
 import { EventFormState, TournamentWizardState } from '@/components/tournaments/wizard/types';
 
 function dateInVietnam(daysAhead = 0) {
@@ -50,8 +56,27 @@ export function useTournamentWizard(): TournamentWizardState {
   const [tournamentName, setTournamentName] = useState('Giải Cầu Lông Mở Rộng');
   const [organizer, setOrganizer] = useState(user?.clubName || 'Liên Đoàn Cầu Lông & Ban Tổ Chức');
   const [venue, setVenue] = useState('Nhà Thi Đấu Thể Thao Cầu Giấy');
-  const [startDate, setStartDate] = useState(() => dateInVietnam(14));
+  const [startDate, setStartDateState] = useState(() => dateInVietnam(14));
   const [endDate, setEndDate] = useState(() => dateInVietnam(15));
+  const [registrationDeadlineDate, setRegistrationDeadlineDateState] = useState(() =>
+    dateInVietnam(13)
+  );
+  const [registrationDeadlineTime, setRegistrationDeadlineTime] = useState('23:59');
+  const [deadlineTouched, setDeadlineTouched] = useState(false);
+
+  const setStartDate = (next: string) => {
+    setStartDateState(next);
+    if (!isEditMode && !deadlineTouched && /^\d{4}-\d{2}-\d{2}$/.test(next)) {
+      const prevDay = shiftIsoDate(next, -1);
+      const today = dateInVietnam(0);
+      setRegistrationDeadlineDateState(prevDay < today ? next : prevDay);
+    }
+  };
+
+  const setRegistrationDeadlineDate = (val: string) => {
+    setDeadlineTouched(true);
+    setRegistrationDeadlineDateState(val);
+  };
   const [courtsCount, setCourtsCount] = useState(4);
   const [description, setDescription] = useState(
     'Giải đấu phong trào và bán chuyên quy mô toàn quốc.'
@@ -151,8 +176,14 @@ export function useTournamentWizard(): TournamentWizardState {
         setTournamentName(tour.nameVi || tour.nameEn || '');
         setOrganizer(tour.organizerVi || tour.organizerEn || '');
         setVenue(tour.venueVi || tour.venueEn || '');
-        if (tour.startDate) setStartDate(tour.startDate);
+        if (tour.startDate) setStartDateState(tour.startDate);
         if (tour.endDate) setEndDate(tour.endDate);
+        const deadlineParts = extractVnDeadlineParts(
+          tour.registrationDeadline,
+          tour.startDate || startDate
+        );
+        setRegistrationDeadlineDateState(deadlineParts.date);
+        setRegistrationDeadlineTime(deadlineParts.time);
         if (tour.courtsCount) setCourtsCount(tour.courtsCount);
         if (tour.descriptionVi || tour.descriptionEn) {
           setDescription(tour.descriptionVi || tour.descriptionEn);
@@ -349,6 +380,33 @@ export function useTournamentWizard(): TournamentWizardState {
       });
       return;
     }
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(registrationDeadlineDate) ||
+      !isValidTime24(registrationDeadlineTime)
+    ) {
+      setSubmitResult({
+        success: false,
+        tournamentId: '',
+        slug: '',
+        eventsCreated: 0,
+        message: isEn
+          ? 'Please enter a valid registration deadline date (DD/MM/YYYY) and 24-hour time (HH:mm).'
+          : 'Kiểm tra lại ngày (DD/MM/YYYY) và giờ (HH:mm) của hạn chốt đăng ký.',
+      });
+      return;
+    }
+    if (registrationDeadlineDate > startDate) {
+      setSubmitResult({
+        success: false,
+        tournamentId: '',
+        slug: '',
+        eventsCreated: 0,
+        message: isEn
+          ? 'Registration deadline cannot be after the tournament start date.'
+          : 'Hạn chốt đăng ký không được muộn hơn ngày bắt đầu thi đấu.',
+      });
+      return;
+    }
     setIsSubmitting(true);
     try {
       const parsedRegulations = parseRegulationLines(regulationsText);
@@ -359,6 +417,10 @@ export function useTournamentWizard(): TournamentWizardState {
         venue,
         startDate,
         endDate,
+        registrationDeadline: buildVnDeadlineIso(
+          registrationDeadlineDate,
+          registrationDeadlineTime
+        ),
         courtsCount,
         description,
         regulationsVi: parsedRegulations,
@@ -497,6 +559,10 @@ export function useTournamentWizard(): TournamentWizardState {
     setStartDate,
     endDate,
     setEndDate,
+    registrationDeadlineDate,
+    setRegistrationDeadlineDate,
+    registrationDeadlineTime,
+    setRegistrationDeadlineTime,
     courtsCount,
     setCourtsCount,
     description,

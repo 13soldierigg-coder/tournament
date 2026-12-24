@@ -271,6 +271,7 @@
 }
 .find,
 .content select,
+.add select,
 .add input,
 .url {
   font-size: 15px;
@@ -332,6 +333,124 @@
   color: var(--green);
   font-size: 14px;
   font-weight: 600;
+}
+.rosterGroup {
+  margin-top: 20px;
+}
+.rosterGroup + .rosterGroup {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.rosterGroupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.rosterGroupHead h3 {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.rosterGroupHead span {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #103966;
+}
+.genderSplit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+  align-items: start;
+}
+.genderCol,
+.genderUnknown {
+  border: 1px solid #d7dfe4;
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+  min-width: 0;
+}
+.genderUnknown {
+  margin-top: 14px;
+}
+.genderHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid #d7dfe4;
+  background: #f4f7fa;
+  color: #103966;
+  font-size: 14px;
+}
+.genderHead[data-gender='male'] {
+  background: #eef4fa;
+  border-bottom-color: #d4e1ef;
+  color: #103966;
+}
+.genderHead[data-gender='female'] {
+  background: #ebf7f0;
+  border-bottom-color: #c5e2d1;
+  color: #005a30;
+}
+.genderHead span {
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid rgba(16, 57, 102, 0.22);
+}
+.genderHead[data-gender='female'] span {
+  border-color: rgba(0, 90, 48, 0.25);
+}
+.genderRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #edf1f4;
+  min-width: 0;
+}
+.genderRow:last-child {
+  border-bottom: 0;
+}
+.rowIndex {
+  min-width: 22px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #536377;
+}
+.rowMain {
+  flex: 1;
+  min-width: 0;
+}
+.rowMain h4 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.rowMain p {
+  font-size: 13px;
+  color: #48586c;
+  margin-top: 2px;
+}
+.genderEmpty {
+  padding: 16px 14px;
+  font-size: 13px;
+  color: #48586c;
+  margin: 0;
 }
 .empty {
   background: #f2f7f6;
@@ -584,6 +703,11 @@
   }
   .rowMeta {
     justify-content: flex-start;
+  }
+}
+@media (max-width: 680px) {
+  .genderSplit {
+    grid-template-columns: 1fr;
   }
 }
 @media print {

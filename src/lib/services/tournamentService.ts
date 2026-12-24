@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { buildVnDeadlineIso, shiftIsoDate } from '@/lib/vnDateTime';
 import { normalizePresetForEventType } from '@/components/organizer/tieredPairing';
 import {
   MOCK_TOURNAMENTS,
@@ -336,6 +337,7 @@ export interface CreateTournamentInput {
   venue?: string;
   startDate: string;
   endDate: string;
+  registrationDeadline?: string;
   courtsCount?: number;
   description?: string;
   regulationsVi?: string[];
@@ -376,6 +378,8 @@ export async function createTournamentWithEvents(
     Date.now().toString().slice(-4);
 
   const fallbackId = `tour-${Date.now()}`;
+  const resolvedDeadline =
+    input.registrationDeadline || buildVnDeadlineIso(shiftIsoDate(input.startDate, -1), '23:59');
   const defaultRegsVi = [
     'Áp dụng luật thi đấu cầu lông hiện hành của BWF và Liên đoàn Cầu lông.',
     'Vận động viên có mặt trước giờ thi đấu 30 phút để điểm danh và khởi động.',
@@ -401,7 +405,7 @@ export async function createTournamentWithEvents(
     status: 'registration_open',
     startDate: input.startDate,
     endDate: input.endDate,
-    registrationDeadline: input.startDate,
+    registrationDeadline: resolvedDeadline,
     venueVi: input.venue || 'Nhà Thi Đấu Thể Thao',
     venueEn: input.venue || 'Sports Arena',
     addressVi: input.venue || 'Việt Nam',
@@ -488,7 +492,7 @@ export async function createTournamentWithEvents(
         address: input.venue || 'Việt Nam',
         start_date: input.startDate,
         end_date: input.endDate,
-        registration_deadline: input.startDate + 'T23:59:59.999+07:00',
+        registration_deadline: resolvedDeadline,
         entry_fee: input.events[0]?.entryFee ?? 500000,
         status: 'registration_open',
         description: input.description,
@@ -586,6 +590,10 @@ export async function updateTournamentWithEvents(
   const existing = await getTournamentBySlug(slugOrId);
   const targetId = existing?.id || `tour-${Date.now()}`;
   const targetSlug = existing?.slug || slugOrId;
+  const resolvedDeadline =
+    input.registrationDeadline ||
+    existing?.registrationDeadline ||
+    buildVnDeadlineIso(shiftIsoDate(input.startDate, -1), '23:59');
   const resolvedRegsVi =
     input.regulationsVi !== undefined ? input.regulationsVi : existing?.regulationsVi || [];
   const resolvedRegsEn =
@@ -607,7 +615,7 @@ export async function updateTournamentWithEvents(
     status: existing?.status || 'registration_open',
     startDate: input.startDate,
     endDate: input.endDate,
-    registrationDeadline: input.startDate,
+    registrationDeadline: resolvedDeadline,
     venueVi: input.venue || 'Nhà Thi Đấu Thể Thao',
     venueEn: input.venue || 'Sports Arena',
     addressVi: input.venue || 'Việt Nam',
@@ -683,6 +691,7 @@ export async function updateTournamentWithEvents(
           address: input.venue || 'Việt Nam',
           start_date: input.startDate,
           end_date: input.endDate,
+          registration_deadline: resolvedDeadline,
           description: input.description,
           entry_fee: input.events[0]?.entryFee ?? 0,
           rules_config: {

@@ -28,6 +28,7 @@ import {
 import { useLanguage } from '@/i18n';
 import { useAuth } from '@/lib/context/AuthContext';
 import { registrationOpen } from '@/lib/registrationWindow';
+import { formatVnDateTime } from '@/lib/vnDateTime';
 import { PublicLayout } from '@/components/home/PublicLayout';
 import { cover, dates, detailUrl, normalize } from '@/components/home/tournaments';
 import {
@@ -103,15 +104,45 @@ export default function TournamentView({ preview = false }: { preview?: boolean 
 }
 
 type Tab = 'events' | 'matches' | 'entries' | 'rules' | 'podium';
-const dateTime = (value: string, en: boolean) =>
-  new Date(value).toLocaleString(en ? 'en-GB' : 'vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    ...(value.length > 10 ? { hour: '2-digit', minute: '2-digit' } : {}),
-  });
+const dateTime = (value: string) => formatVnDateTime(value);
 const money = (value: number) => value.toLocaleString('vi-VN') + ' đ';
+
+function GenderColumn({
+  gender,
+  heading,
+  emptyText,
+  rows,
+  en,
+}: {
+  gender?: 'male' | 'female';
+  heading: string;
+  emptyText?: string;
+  rows: Activity['entries'];
+  en: boolean;
+}) {
+  return (
+    <div className={gender ? s.genderCol : s.genderUnknown} data-gender={gender}>
+      <div className={s.genderHead} data-gender={gender}>
+        <strong>{heading}</strong>
+        <span>{rows.length}</span>
+      </div>
+      {rows.length > 0 ? (
+        rows.map((r, idx) => (
+          <div className={s.genderRow} key={r.id}>
+            <span className={s.rowIndex}>{idx + 1}</span>
+            <div className={s.rowMain}>
+              <h4>{r.name}</h4>
+              {r.club && <p>{r.club}</p>}
+            </div>
+            <em className={s.pendingPair}>{en ? 'Awaiting pairing' : 'Chờ ghép cặp'}</em>
+          </div>
+        ))
+      ) : emptyText ? (
+        <p className={s.genderEmpty}>{emptyText}</p>
+      ) : null}
+    </div>
+  );
+}
 function Page({ t }: { t: Details }) {
   const en = useLanguage().locale === 'en';
   const { user, isAdmin, isOrganizer } = useAuth();
@@ -166,6 +197,9 @@ function Page({ t }: { t: Details }) {
     '';
   const selectedAddEvent = t.events.find((e) => e.id === activeAddEventId);
   const addEventDoubles = selectedAddEvent ? requiresPartner(selectedAddEvent) : false;
+  const addEventMixedIndividual = Boolean(
+    selectedAddEvent && !addEventDoubles && selectedAddEvent.eventType === 'xd'
+  );
   const open = registrationOpen(t);
   const name = en ? t.nameEn : t.nameVi;
   const venue = en ? t.venueEn : t.venueVi;
@@ -241,8 +275,25 @@ function Page({ t }: { t: Details }) {
         (!filter || filter === r.event_id) &&
         normalize(r.name + ' ' + (r.club ?? '')).includes(normalize(search))
     ) ?? [];
-  const individualCount = roster.filter((r) => r.entry_kind === 'individual').length;
-  const teamCount = roster.length - individualCount;
+  const selectedFilterEvent = filter ? t.events.find((e) => e.id === filter) : undefined;
+  const unmatchedRosterRows = !selectedFilterEvent
+    ? roster.filter((r) => !t.events.some((ev) => ev.id === r.event_id))
+    : [];
+  const rosterSections = selectedFilterEvent
+    ? roster.length > 0
+      ? [{ event: selectedFilterEvent, rows: roster }]
+      : []
+    : [
+        ...t.events
+          .map((ev) => ({
+            event: ev,
+            rows: roster.filter((r) => r.event_id === ev.id),
+          }))
+          .filter((sec) => sec.rows.length > 0),
+        ...(unmatchedRosterRows.length > 0
+          ? [{ event: undefined, rows: unmatchedRosterRows }]
+          : []),
+      ];
   const matches = activity?.fixtures.filter((m) => !filter || m.eventId === filter) ?? [];
   const eventsWithDiagram = t.events.filter((ev) => board?.matches.some((m) => m.event === ev.id));
   const activeDiagramEventId =
@@ -601,6 +652,11 @@ function Page({ t }: { t: Details }) {
                                   : '';
                                 const club = String(form.get('club') || '').trim();
                                 const phone = String(form.get('phone') || '').trim();
+                                const pairingTier = addEventMixedIndividual
+                                  ? String(form.get('gender') || 'M') === 'F'
+                                    ? 'F'
+                                    : 'M'
+                                  : undefined;
                                 if (!athleteName || (addEventDoubles && !partnerName)) return;
 
                                 setAddError('');
@@ -633,6 +689,7 @@ function Page({ t }: { t: Details }) {
                                         partnerName: addEventDoubles ? partnerName : undefined,
                                         club: club || undefined,
                                         phone: phone || undefined,
+                                        pairingTier,
                                       },
                                     ],
                                     settlement: fee > 0 ? 'paid' : 'waived',
@@ -676,6 +733,20 @@ function Page({ t }: { t: Details }) {
                                 }
                                 required
                               />
+                              {addEventMixedIndividual && (
+                                <select
+                                  name="gender"
+                                  defaultValue="M"
+                                  aria-label={en ? 'Gender' : 'Giới tính'}
+                                >
+                                  <option value="M">
+                                    {en ? 'Gender: Male' : 'Giới tính: Nam'}
+                                  </option>
+                                  <option value="F">
+                                    {en ? 'Gender: Female' : 'Giới tính: Nữ'}
+                                  </option>
+                                </select>
+                              )}
                               {addEventDoubles && (
                                 <input
                                   name="partner"
@@ -721,33 +792,138 @@ function Page({ t }: { t: Details }) {
                           )}
                         </>
                       )}
-                      {individualCount > 0 && (
-                        <p className={s.rosterNote}>
-                          {teamCount > 0
+                      {rosterSections.map(({ event: sectionEvent, rows }, secIdx) => {
+                        const teamRows = rows.filter((r) => r.entry_kind !== 'individual');
+                        const indivRows = rows.filter((r) => r.entry_kind === 'individual');
+                        const isMixedIndiv =
+                          sectionEvent?.eventType === 'xd' && indivRows.length > 0;
+                        const maleRows = isMixedIndiv
+                          ? indivRows.filter((r) => r.gender === 'male')
+                          : [];
+                        const femaleRows = isMixedIndiv
+                          ? indivRows.filter((r) => r.gender === 'female')
+                          : [];
+                        const unknownRows = isMixedIndiv
+                          ? indivRows.filter((r) => r.gender !== 'male' && r.gender !== 'female')
+                          : [];
+                        const showGroupHeading =
+                          !selectedFilterEvent && t.events.length > 1 && Boolean(sectionEvent);
+                        const groupSummary = isMixedIndiv
+                          ? en
+                            ? `${maleRows.length} Male · ${femaleRows.length} Female` +
+                              (unknownRows.length ? ` · ${unknownRows.length} unspecified` : '')
+                            : `${maleRows.length} Nam · ${femaleRows.length} Nữ` +
+                              (unknownRows.length
+                                ? ` · ${unknownRows.length} chưa rõ giới tính`
+                                : '')
+                          : indivRows.length > 0
                             ? en
-                              ? `${teamCount} confirmed pairs · ${individualCount} approved players awaiting pairing draw`
-                              : `${teamCount} đôi đã chốt · ${individualCount} VĐV đã duyệt đang chờ bốc thăm ghép cặp`
+                              ? `${indivRows.length} awaiting pairing`
+                              : `${indivRows.length} VĐV chờ ghép cặp`
                             : en
-                              ? `${individualCount} approved players · Pairs will be formed in the tiered pairing draw`
-                              : `${individualCount} VĐV đã duyệt · Sẽ ghép đôi khi BTC bốc thăm chia trình`}
-                        </p>
-                      )}
-                      {roster.map((r) => (
-                        <div className={s.row} key={r.id}>
-                          <div>
-                            <h3>{r.name}</h3>
-                            {r.club && <p>{r.club}</p>}
-                          </div>
-                          <div className={s.rowMeta}>
-                            {r.entry_kind === 'individual' && (
-                              <em className={s.pendingPair}>
-                                {en ? 'Awaiting pairing' : 'Chờ ghép cặp'}
-                              </em>
+                              ? `${teamRows.length} confirmed pairs`
+                              : `${teamRows.length} đôi`;
+
+                        const showBannerNote =
+                          indivRows.length > 0 &&
+                          (Boolean(selectedFilterEvent) || t.events.length <= 1);
+                        const bannerPrefix =
+                          teamRows.length > 0
+                            ? en
+                              ? `${teamRows.length} confirmed pairs · `
+                              : `${teamRows.length} đôi đã chốt · `
+                            : '';
+                        const bannerBody = isMixedIndiv
+                          ? en
+                            ? `${indivRows.length} approved players (${maleRows.length} Male · ${femaleRows.length} Female` +
+                              (unknownRows.length ? ` · ${unknownRows.length} unspecified` : '') +
+                              ') · Pairs will be formed in the tiered pairing draw'
+                            : `${indivRows.length} VĐV đã duyệt (${maleRows.length} Nam · ${femaleRows.length} Nữ` +
+                              (unknownRows.length
+                                ? ` · ${unknownRows.length} chưa rõ giới tính`
+                                : '') +
+                              ') · Sẽ ghép đôi khi BTC bốc thăm chia trình'
+                          : teamRows.length > 0
+                            ? en
+                              ? `${indivRows.length} approved players awaiting pairing draw`
+                              : `${indivRows.length} VĐV đã duyệt đang chờ bốc thăm ghép cặp`
+                            : en
+                              ? `${indivRows.length} approved players · Pairs will be formed in the tiered pairing draw`
+                              : `${indivRows.length} VĐV đã duyệt · Sẽ ghép đôi khi BTC bốc thăm chia trình`;
+
+                        const content = (
+                          <>
+                            {showBannerNote && (
+                              <p className={s.rosterNote}>{bannerPrefix + bannerBody}</p>
                             )}
-                            <span>{title(r.event_id)}</span>
-                          </div>
-                        </div>
-                      ))}
+                            {teamRows.map((r) => (
+                              <div className={s.row} key={r.id}>
+                                <div>
+                                  <h3>{r.name}</h3>
+                                  {r.club && <p>{r.club}</p>}
+                                </div>
+                                <div className={s.rowMeta}>
+                                  <span>{title(r.event_id)}</span>
+                                </div>
+                              </div>
+                            ))}
+                            {isMixedIndiv ? (
+                              <>
+                                <div className={s.genderSplit}>
+                                  <GenderColumn
+                                    gender="male"
+                                    heading={en ? 'Male players' : 'VĐV Nam'}
+                                    emptyText={en ? 'No male players yet.' : 'Chưa có VĐV Nam.'}
+                                    rows={maleRows}
+                                    en={en}
+                                  />
+                                  <GenderColumn
+                                    gender="female"
+                                    heading={en ? 'Female players' : 'VĐV Nữ'}
+                                    emptyText={en ? 'No female players yet.' : 'Chưa có VĐV Nữ.'}
+                                    rows={femaleRows}
+                                    en={en}
+                                  />
+                                </div>
+                                {unknownRows.length > 0 && (
+                                  <GenderColumn
+                                    heading={en ? 'Gender not set' : 'Chưa cập nhật giới tính'}
+                                    rows={unknownRows}
+                                    en={en}
+                                  />
+                                )}
+                              </>
+                            ) : (
+                              indivRows.map((r) => (
+                                <div className={s.row} key={r.id}>
+                                  <div>
+                                    <h3>{r.name}</h3>
+                                    {r.club && <p>{r.club}</p>}
+                                  </div>
+                                  <div className={s.rowMeta}>
+                                    <em className={s.pendingPair}>
+                                      {en ? 'Awaiting pairing' : 'Chờ ghép cặp'}
+                                    </em>
+                                    <span>{title(r.event_id)}</span>
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </>
+                        );
+
+                        return showGroupHeading && sectionEvent ? (
+                          <section className={s.rosterGroup} key={sectionEvent.id}>
+                            <div className={s.rosterGroupHead}>
+                              <h3>{title(sectionEvent.id)}</h3>
+                              <span>{groupSummary}</span>
+                            </div>
+                            {content}
+                          </section>
+                        ) : (
+                          <div key={sectionEvent?.id || `sec-${secIdx}`}>{content}</div>
+                        );
+                      })}
                       {!roster.length && (
                         <p className={s.empty}>
                           {search
@@ -835,7 +1011,7 @@ function Page({ t }: { t: Details }) {
                                     ? 'Finished'
                                     : 'Đã kết thúc'
                                   : m.time
-                                    ? dateTime(m.time, en)
+                                    ? dateTime(m.time)
                                     : en
                                       ? 'Upcoming'
                                       : 'Sắp đấu'}
@@ -938,7 +1114,7 @@ function Page({ t }: { t: Details }) {
                   <Clock3 />
                   <p>
                     {en ? 'Registration deadline' : 'Hạn đăng ký'}
-                    <strong>{dateTime(t.registrationDeadline, en)}</strong>
+                    <strong>{dateTime(t.registrationDeadline)}</strong>
                   </p>
                 </div>
               )}

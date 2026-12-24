@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registrationOpen } from '@/lib/registrationWindow';
+import {
+  buildVnDeadlineIso,
+  ddMmYyyyToIso,
+  extractVnDeadlineParts,
+  formatVnDateTime,
+  isoToDdMmYyyy,
+  shiftIsoDate,
+} from '@/lib/vnDateTime';
 import { calendarFile, loadActivity, previewDetails, type Details } from './details';
 import { samples, detailUrl } from '@/components/home/tournaments';
 
@@ -118,9 +126,30 @@ describe('Public tournament view', () => {
   it('loads approved tiered individual athletes alongside confirmed pairs and scopes match names to confirmed pairs', async () => {
     dbMocks.rpc.mockResolvedValue({
       data: [
-        { id: 'reg-2', event_id: 'ev-xd', name: 'Vân', club: 'Tự do', entry_kind: 'individual' },
-        { id: 'pair-1', event_id: 'ev-md', name: 'Thạnh / Phước', club: 'VT', entry_kind: 'team' },
-        { id: 'reg-1', event_id: 'ev-xd', name: 'Ân', club: 'VT', entry_kind: 'individual' },
+        {
+          id: 'reg-2',
+          event_id: 'ev-xd',
+          name: 'Vân',
+          club: 'Tự do',
+          entry_kind: 'individual',
+          gender: 'female',
+        },
+        {
+          id: 'pair-1',
+          event_id: 'ev-md',
+          name: 'Thạnh / Phước',
+          club: 'VT',
+          entry_kind: 'team',
+          gender: null,
+        },
+        {
+          id: 'reg-1',
+          event_id: 'ev-xd',
+          name: 'Ân',
+          club: 'VT',
+          entry_kind: 'individual',
+          gender: 'male',
+        },
       ],
       error: null,
     });
@@ -163,7 +192,26 @@ describe('Public tournament view', () => {
       p_tournament: '11111111-1111-1111-1111-111111111111',
     });
     expect(activity.entries.map((e) => e.id)).toEqual(['pair-1', 'reg-1', 'reg-2']);
+    expect(activity.entries.map((e) => e.gender)).toEqual([null, 'male', 'female']);
     expect(activity.fixtures[0].teams).toEqual(['Thạnh / Phước', 'Chờ cặp']);
+  });
+
+  it('formats Vietnam deadlines deterministically as DD/MM/YYYY HH:mm and shifts default cutoff 1 day before start', () => {
+    expect(formatVnDateTime('2026-12-26 16:59:59.999+00')).toBe('26/12/2026 23:59');
+    expect(formatVnDateTime('2026-12-27')).toBe('27/12/2026');
+    expect(isoToDdMmYyyy('2026-12-26')).toBe('26/12/2026');
+    expect(ddMmYyyyToIso('26/12/2026')).toBe('2026-12-26');
+    expect(ddMmYyyyToIso('31/02/2026')).toBeNull();
+    expect(shiftIsoDate('2026-12-27', -1)).toBe('2026-12-26');
+    expect(extractVnDeadlineParts('2026-12-26 16:59:59.999+00', '2026-12-27')).toEqual({
+      date: '2026-12-26',
+      time: '23:59',
+    });
+    expect(extractVnDeadlineParts(undefined, '2026-12-27')).toEqual({
+      date: '2026-12-26',
+      time: '23:59',
+    });
+    expect(buildVnDeadlineIso('2026-12-26', '23:59')).toBe('2026-12-26T23:59:59.999+07:00');
   });
 
   it('falls back to tournament_entries when list_public_vt_entries RPC is unavailable (PGRST202)', async () => {

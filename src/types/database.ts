@@ -573,6 +573,7 @@ export type Database = {
           name: string;
           club: string | null;
           entry_kind: 'team' | 'individual';
+          gender: 'male' | 'female' | null;
         }[];
       };
       athlete_checkout: {

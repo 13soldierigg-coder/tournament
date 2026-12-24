@@ -12,6 +12,7 @@ export type Entry = {
   name: string;
   club: string | null;
   entry_kind?: 'team' | 'individual';
+  gender?: 'male' | 'female' | null;
 };
 export type Fixture = Court & { eventId: string; status: MatchStatus; time: string | null };
 export type Activity = { entries: Entry[]; fixtures: Fixture[] };
