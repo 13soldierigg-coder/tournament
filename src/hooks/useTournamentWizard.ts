@@ -88,6 +88,7 @@ export function useTournamentWizard(): TournamentWizardState {
       'Trang phục thể thao lịch sự, mang giày đế không để lại vết trên mặt sân.',
     ].join('\n')
   );
+  const [bannerUrl, setBannerUrl] = useState('');
 
   // Step 1: Contact & Prize Info
   const [totalPrizePool, setTotalPrizePool] = useState<number>(0);
@@ -189,6 +190,7 @@ export function useTournamentWizard(): TournamentWizardState {
           setDescription(tour.descriptionVi || tour.descriptionEn);
         }
         setRegulationsText((tour.regulationsVi ?? []).join('\n'));
+        setBannerUrl(tour.bannerUrl || '');
         if (typeof tour.totalPrizePool === 'number') {
           setTotalPrizePool(tour.totalPrizePool);
         }
@@ -425,6 +427,7 @@ export function useTournamentWizard(): TournamentWizardState {
         description,
         regulationsVi: parsedRegulations,
         regulationsEn: parsedRegulations,
+        bannerUrl,
         totalPrizePool,
         contactPhone,
         contactEmail,
@@ -569,6 +572,8 @@ export function useTournamentWizard(): TournamentWizardState {
     setDescription,
     regulationsText,
     setRegulationsText,
+    bannerUrl,
+    setBannerUrl,
     totalPrizePool,
     setTotalPrizePool,
     contactPhone,

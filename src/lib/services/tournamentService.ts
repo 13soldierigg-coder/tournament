@@ -342,6 +342,7 @@ export interface CreateTournamentInput {
   description?: string;
   regulationsVi?: string[];
   regulationsEn?: string[];
+  bannerUrl?: string;
   totalPrizePool?: number;
   contactPhone?: string;
   contactEmail?: string;
@@ -361,6 +362,41 @@ export interface CreateTournamentResult {
   slug: string;
   eventsCreated: number;
   message: string;
+}
+
+const BANNER_EXTS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+export async function uploadTournamentBanner(file: File, userId: string): Promise<string> {
+  const ext = BANNER_EXTS[file.type];
+  if (!ext || file.size <= 0 || file.size > 5242880) {
+    throw new Error('INVALID_BANNER_FILE');
+  }
+  if (!userId || !isSupabaseConfigured() || userId.startsWith('user-')) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('READ_FAILED'));
+      reader.readAsDataURL(file);
+    });
+  }
+  const supabase = createClient();
+  const path = `${userId}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from('vt-banners').upload(path, file, {
+    upsert: false,
+    contentType: file.type,
+  });
+  if (error) {
+    throw new Error(error.message || 'UPLOAD_FAILED');
+  }
+  const { data } = supabase.storage.from('vt-banners').getPublicUrl(path);
+  if (!data?.publicUrl) {
+    throw new Error('UPLOAD_FAILED');
+  }
+  return data.publicUrl;
 }
 
 export async function createTournamentWithEvents(
@@ -402,6 +438,7 @@ export async function createTournamentWithEvents(
     organizerVi: input.organizer || 'Ban Tổ Chức Giải',
     organizerEn: input.organizer || 'Organizing Committee',
     organizerId: input.organizerId,
+    bannerUrl: input.bannerUrl?.trim() || undefined,
     status: 'registration_open',
     startDate: input.startDate,
     endDate: input.endDate,
@@ -490,6 +527,7 @@ export async function createTournamentWithEvents(
         sport_type: 'badminton',
         venue: input.venue,
         address: input.venue || 'Việt Nam',
+        banner_url: input.bannerUrl?.trim() || null,
         start_date: input.startDate,
         end_date: input.endDate,
         registration_deadline: resolvedDeadline,
@@ -594,6 +632,8 @@ export async function updateTournamentWithEvents(
     input.registrationDeadline ||
     existing?.registrationDeadline ||
     buildVnDeadlineIso(shiftIsoDate(input.startDate, -1), '23:59');
+  const resolvedBannerUrl =
+    input.bannerUrl !== undefined ? input.bannerUrl.trim() || undefined : existing?.bannerUrl;
   const resolvedRegsVi =
     input.regulationsVi !== undefined ? input.regulationsVi : existing?.regulationsVi || [];
   const resolvedRegsEn =
@@ -611,7 +651,7 @@ export async function updateTournamentWithEvents(
     organizerVi: input.organizer || existing?.organizerVi || 'Ban Tổ Chức Giải',
     organizerEn: input.organizer || existing?.organizerEn || 'Organizing Committee',
     organizerId: existing?.organizerId ?? input.organizerId,
-    bannerUrl: existing?.bannerUrl,
+    bannerUrl: resolvedBannerUrl,
     status: existing?.status || 'registration_open',
     startDate: input.startDate,
     endDate: input.endDate,
@@ -689,6 +729,7 @@ export async function updateTournamentWithEvents(
           name: input.name,
           venue: input.venue,
           address: input.venue || 'Việt Nam',
+          banner_url: resolvedBannerUrl ?? null,
           start_date: input.startDate,
           end_date: input.endDate,
           registration_deadline: resolvedDeadline,

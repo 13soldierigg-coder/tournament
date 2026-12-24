@@ -56,6 +56,8 @@ export interface TournamentWizardState {
   setDescription: (val: string) => void;
   regulationsText: string;
   setRegulationsText: (val: string) => void;
+  bannerUrl: string;
+  setBannerUrl: (val: string) => void;
 
   // Step 1: Contact & Prize
   totalPrizePool: number;

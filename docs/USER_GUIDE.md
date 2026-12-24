@@ -253,4 +253,5 @@ Khi khởi tạo hoặc nâng cấp cơ sở dữ liệu Supabase từ đầu, c
 8. [auto_schedule_matches.sql](../sql/auto_schedule_matches.sql) — RPC `batch_schedule_vt_matches` lưu đồng loạt giờ & sân tự động một cách nguyên tử, chặn trùng sân và trùng VĐV toàn giải.
 9. [manage_vt_registrations.sql](../sql/manage_vt_registrations.sql) — các RPC `update_vt_registration` và `delete_vt_registration` cho phép BTC sửa thông tin / chuyển nội dung hoặc xóa VĐV đã đăng ký một cách giao dịch, đồng bộ `athletes` & `tournament_entries` và chặn xóa sau khi đã bốc thăm bảng.
 10. [public_tiered_roster.sql](../sql/public_tiered_roster.sql) — RPC `list_public_vt_entries` hiển thị công khai cả VĐV cá nhân đã duyệt ở nội dung chia trình (kèm `entry_kind = 'individual'`, trạng thái chờ ghép cặp và giới tính `gender` để tách cột Nam/Nữ cho `Đôi Nam - Nữ`) lẫn các cặp chính thức trong `tournament_entries` mà không lộ PII hay bậc trình nội bộ.
-11. _(Chỉ khi cần tạo cấu trúc `court_pins` / auth trigger local)_: [auth_setup.sql](../sql/auth_setup.sql).
+11. [public_banner_storage.sql](../sql/public_banner_storage.sql) — bucket công khai `vt-banners` cho ảnh bìa giải đấu thật do BTC tải lên (giới hạn 5 MB, tách biệt hoàn toàn với bucket biên lai riêng tư `vt-receipts`).
+12. _(Chỉ khi cần tạo cấu trúc `court_pins` / auth trigger local)_: [auth_setup.sql](../sql/auth_setup.sql).

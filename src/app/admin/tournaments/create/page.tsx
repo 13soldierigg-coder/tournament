@@ -168,6 +168,8 @@ function TournamentEditor() {
                 setDescription={wizard.setDescription}
                 regulationsText={wizard.regulationsText}
                 setRegulationsText={wizard.setRegulationsText}
+                bannerUrl={wizard.bannerUrl}
+                setBannerUrl={wizard.setBannerUrl}
                 totalPrizePool={wizard.totalPrizePool}
                 setTotalPrizePool={wizard.setTotalPrizePool}
                 contactPhone={wizard.contactPhone}

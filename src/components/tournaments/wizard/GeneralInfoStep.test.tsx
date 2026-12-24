@@ -9,6 +9,10 @@ vi.mock('@/i18n', () => ({
   useLanguage: () => ({ t: viDict, locale: 'vi', setLocale: vi.fn() }),
 }));
 
+vi.mock('@/lib/context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u-1' }, isAdmin: false, isOrganizer: true, isLoading: false }),
+}));
+
 describe('parseRegulationLines', () => {
   it('strips numbering prefixes, bullets, and blank lines while preserving clauses', () => {
     const raw = [
@@ -31,10 +35,11 @@ describe('parseRegulationLines', () => {
 });
 
 describe('GeneralInfoStep', () => {
-  it('renders dedicated description, DD/MM/YYYY deadline, and regulations fields', () => {
+  it('renders dedicated description, DD/MM/YYYY deadline, banner picker, and regulations fields', () => {
     const setRegulationsText = vi.fn();
     const setRegistrationDeadlineDate = vi.fn();
     const setRegistrationDeadlineTime = vi.fn();
+    const setBannerUrl = vi.fn();
     render(
       <GeneralInfoStep
         tournamentName="Giải Cầu Lông Nội Bộ Tổng Kết Cuối Năm 2026"
@@ -57,6 +62,8 @@ describe('GeneralInfoStep', () => {
         setDescription={vi.fn()}
         regulationsText="Áp dụng luật BWF."
         setRegulationsText={setRegulationsText}
+        bannerUrl=""
+        setBannerUrl={setBannerUrl}
         totalPrizePool={0}
         setTotalPrizePool={vi.fn()}
         contactPhone="0935004810"
@@ -101,5 +108,8 @@ describe('GeneralInfoStep', () => {
     expect(setRegulationsText).toHaveBeenCalledWith(
       '1. Điểm danh trước 20 phút.\n2. Mang giày đế sạch.'
     );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đấu đôi thực tế' }));
+    expect(setBannerUrl).toHaveBeenCalledWith('/home/doubles.webp');
   });
 });

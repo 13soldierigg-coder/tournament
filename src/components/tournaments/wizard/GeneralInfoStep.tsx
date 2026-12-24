@@ -10,10 +10,14 @@ import {
   PhoneCall,
   CreditCard,
   QrCode,
+  ImagePlus,
+  LoaderCircle,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useLanguage } from '@/i18n';
+import { useAuth } from '@/lib/context/AuthContext';
 import { SUPPORTED_BANKS } from '@/data/mockTournaments';
+import { uploadTournamentBanner } from '@/lib/services/tournamentService';
 import { ddMmYyyyToIso, isoToDdMmYyyy } from '@/lib/vnDateTime';
 import { TournamentWizardState } from './types';
 import s from './wizard.module.css';
@@ -93,6 +97,8 @@ type GeneralInfoStepProps = Pick<
   | 'setDescription'
   | 'regulationsText'
   | 'setRegulationsText'
+  | 'bannerUrl'
+  | 'setBannerUrl'
   | 'totalPrizePool'
   | 'setTotalPrizePool'
   | 'contactPhone'
@@ -115,9 +121,48 @@ type GeneralInfoStepProps = Pick<
   | 'setBranch'
 >;
 
+const REAL_BANNER_PRESETS: { label: string; value: string }[] = [
+  { label: 'Tự động theo giải', value: '' },
+  { label: 'Đấu đôi thực tế', value: '/home/doubles.webp' },
+  { label: 'Trận đấu đôi nam', value: '/home/shuttle.webp' },
+  { label: 'Toàn cảnh nhà thi đấu', value: '/home/arena.webp' },
+];
+
 export function GeneralInfoStep(props: GeneralInfoStepProps) {
   const { t } = useLanguage();
   const cT = t.adminCreator;
+  const { user } = useAuth();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [uploadingBanner, setUploadingBanner] = React.useState(false);
+  const [bannerError, setBannerError] = React.useState('');
+
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setBannerError('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.');
+      return;
+    }
+    if (file.size <= 0 || file.size > 5242880) {
+      setBannerError('Dung lượng ảnh tối đa 5 MB.');
+      return;
+    }
+    setBannerError('');
+    setUploadingBanner(true);
+    try {
+      const publicUrl = await uploadTournamentBanner(file, user?.id || '');
+      props.setBannerUrl(publicUrl);
+    } catch {
+      setBannerError(
+        'Chưa tải lên được ảnh. Kiểm tra quyền ban tổ chức hoặc dùng link ảnh trực tiếp bên dưới.'
+      );
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
+
+  const previewBannerSrc = props.bannerUrl.trim() || '/home/doubles.webp';
 
   return (
     <section className={s.sheet}>
@@ -290,6 +335,75 @@ export function GeneralInfoStep(props: GeneralInfoStepProps) {
         <span className={s.hint}>
           Mỗi dòng 1 mục; hệ thống tự động đánh số thứ tự ở tab Điều lệ và khi bấm In / Lưu PDF.
         </span>
+      </div>
+
+      <div className={s.field}>
+        <label htmlFor="tour-banner-url" className={s.label}>
+          Ảnh bìa giải đấu (ảnh thật)
+        </label>
+        <div className={s.bannerEditor}>
+          <div className={s.bannerThumb}>
+            <img
+              src={previewBannerSrc}
+              alt="Xem trước ảnh bìa giải đấu"
+              onError={(e) => {
+                e.currentTarget.src = '/home/arena.webp';
+              }}
+            />
+          </div>
+          <div className={s.bannerControls}>
+            <div className={s.bannerPresets} role="group" aria-label="Chọn mẫu ảnh thật có sẵn">
+              {REAL_BANNER_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  aria-pressed={props.bannerUrl.trim() === preset.value}
+                  className={s.bannerPresetBtn}
+                  onClick={() => {
+                    setBannerError('');
+                    props.setBannerUrl(preset.value);
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={uploadingBanner}
+                className={s.bannerUploadBtn}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploadingBanner ? <LoaderCircle className={s.spin} /> : <ImagePlus />}
+                <span>{uploadingBanner ? 'Đang tải ảnh…' : 'Tải ảnh thật từ máy'}</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className={s.hiddenFile}
+                aria-label="Tải ảnh bìa từ máy"
+                onChange={handleBannerUpload}
+              />
+            </div>
+            <input
+              id="tour-banner-url"
+              type="text"
+              value={props.bannerUrl}
+              onChange={(e) => props.setBannerUrl(e.target.value)}
+              placeholder="Để trống để tự chọn ảnh chụp giải đấu thực tế, hoặc dán đường dẫn ảnh"
+              className={s.input}
+            />
+            {bannerError ? (
+              <span role="alert" className={s.bannerError}>
+                {bannerError}
+              </span>
+            ) : (
+              <span className={s.hint}>
+                Khuyên dùng ảnh ngang (tỷ lệ 2:1 hoặc 16:9, JPG/PNG/WebP tối đa 5 MB).
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className={s.sectionDivider}>
