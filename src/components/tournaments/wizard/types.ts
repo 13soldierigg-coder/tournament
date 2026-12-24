@@ -11,10 +11,15 @@ export interface EventFormState {
   advancingPerGroup: number;
   advancementRule?: GroupAdvancementRule;
   knockoutMapping: 'cross_p1' | 'cross_p2' | 'cross_p3' | 'random';
+  maxEntries?: number;
   scoringPreset:
     'bwf_standard_21_30' | 'short_15_21' | 'sudden_death_31' | 'sudden_death_21' | 'custom';
   groupScoringPreset:
     'bwf_standard_21_30' | 'short_15_21' | 'sudden_death_31' | 'sudden_death_21' | 'custom';
+  groupGamesPerMatch: 1 | 3 | 5;
+  groupPointsPerGame: number;
+  groupMaxCapPoints: number;
+  groupIsSuddenDeath: boolean;
   gamesPerMatch: 1 | 3 | 5;
   pointsPerGame: number;
   maxCapPoints: number;

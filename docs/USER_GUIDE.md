@@ -77,7 +77,7 @@ Truy cập **Tạo giải** (`/admin/tournaments/create`). Biểu mẫu gồm **
      - Khi bật chế độ chia trình, chọn sẵn **Quy tắc chia bậc ghép cặp** (`4 bậc: A ↔ D, B ↔ C`, `3 bậc: A ↔ C, B ↔ B`, `2 bậc: A ↔ B`, `1 giỏ ngẫu nhiên` hoặc bộ quy tắc **Nam – Nữ** tương ứng cho `XD`).
 
 3. **Bước 3 — Luật tính điểm**:
-   - Hỗ trợ đặt luật tính điểm **riêng biệt cho Vòng bảng và Vòng loại trực tiếp** (ví dụ vòng bảng đánh 1 ván chạm 31 điểm cho nhanh, bán kết/chung kết đánh 3 ván thắng 2 theo chuẩn BWF 21 điểm – trần 30).
+   - Hỗ trợ đặt luật tính điểm **riêng biệt cho Vòng bảng và Vòng loại trực tiếp**, bao gồm cả các gói chuẩn (`31 điểm Sudden Death`, `21 điểm Sudden Death`, `3 ván 15 điểm`, `BWF 21 điểm – trần 30`) lẫn **Tự Tùy Chỉnh (Custom)** riêng cho từng vòng (số ván, điểm chuẩn, điểm trần, bật/tắt chạm thắng luôn). Khi mở **Chỉnh sửa giải**, các thông số tùy chỉnh của cả hai vòng được tự động khôi phục nguyên vẹn.
 
 4. **Bước 4 — Quy tắc bốc thăm bảng/nhánh**:
    - Bật/tắt **Tách VĐV/đôi cùng CLB** ở vòng bảng hoặc vòng 1 loại trực tiếp và **Bảo vệ hạt giống chuẩn BWF**.

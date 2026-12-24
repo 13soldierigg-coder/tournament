@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { validateGameScore, checkMatchWinner } from '../scoring';
+import { inferScoringPreset, normalizeStageConfig } from '../scoring-presets';
 import { StageConfig } from '../types';
 
 describe('BWF Scoring Engine', () => {
@@ -181,6 +182,69 @@ describe('BWF Scoring Engine', () => {
       expect(result.winner).toBeUndefined();
       expect(result.setsA).toBe(1);
       expect(result.setsB).toBe(1);
+    });
+  });
+
+  describe('scoring preset inference and normalization', () => {
+    it('recognizes built-in presets and custom stage configurations', () => {
+      expect(
+        inferScoringPreset({
+          gamesPerMatch: 1,
+          pointsPerGame: 31,
+          maxCapPoints: 31,
+          isSuddenDeath: true,
+        })
+      ).toBe('sudden_death_31');
+
+      expect(
+        inferScoringPreset({
+          gamesPerMatch: 3,
+          pointsPerGame: 21,
+          maxCapPoints: 30,
+          isSuddenDeath: false,
+        })
+      ).toBe('bwf_standard_21_30');
+
+      expect(
+        inferScoringPreset({
+          gamesPerMatch: 1,
+          pointsPerGame: 25,
+          maxCapPoints: 25,
+          isSuddenDeath: true,
+        })
+      ).toBe('custom');
+
+      expect(inferScoringPreset(null, 'sudden_death_31')).toBe('sudden_death_31');
+    });
+
+    it('normalizes sudden death and deuce cap bounds cleanly', () => {
+      expect(
+        normalizeStageConfig({
+          gamesPerMatch: 1,
+          pointsPerGame: 25,
+          maxCapPoints: 30,
+          isSuddenDeath: true,
+        })
+      ).toEqual({
+        gamesPerMatch: 1,
+        pointsPerGame: 25,
+        maxCapPoints: 25,
+        isSuddenDeath: true,
+      });
+
+      expect(
+        normalizeStageConfig({
+          gamesPerMatch: 3,
+          pointsPerGame: 15,
+          maxCapPoints: 15,
+          isSuddenDeath: false,
+        })
+      ).toEqual({
+        gamesPerMatch: 3,
+        pointsPerGame: 15,
+        maxCapPoints: 21,
+        isSuddenDeath: false,
+      });
     });
   });
 });

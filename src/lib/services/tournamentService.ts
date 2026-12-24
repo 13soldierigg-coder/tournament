@@ -311,6 +311,7 @@ function filterTournamentsList(list: MockTournament[], status?: string): MockTou
 }
 
 export interface CreateTournamentEventInput {
+  id?: string;
   name: string;
   eventType: 'ms' | 'ws' | 'md' | 'wd' | 'xd';
   format: 'knockout' | 'group_knockout' | 'round_robin';
@@ -697,9 +698,11 @@ export async function updateTournamentWithEvents(
         .single();
 
       if (tourData?.id) {
-        // Build event payloads
-        const eventPayloads = input.events.map((ev, idx) => {
-          const existingEv = existing?.events[idx];
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const matchedPairs = input.events.map((ev, idx) => {
+          const existingEv =
+            (ev.id ? existing?.events.find((x) => x.id === ev.id) : undefined) ??
+            existing?.events[idx];
           const isDoublesType =
             ev.eventType === 'md' || ev.eventType === 'wd' || ev.eventType === 'xd';
           const pairingMode = isDoublesType
@@ -713,36 +716,50 @@ export async function updateTournamentWithEvents(
                 )
               : undefined;
           return {
-            tournament_id: tourData.id,
-            name: ev.name,
-            event_type: ev.eventType,
-            format: ev.format === 'round_robin' ? 'group' : ev.format,
-            max_entries: ev.maxEntries || 16,
-            registration_fee: ev.entryFee ?? 500000,
-            stage_configs: {
-              group_count: ev.groupCount || 2,
-              advancing_per_group: ev.advancingPerGroup || 2,
-              advancement_rule: ev.advancementRule || 'best_runner_ups',
-              knockout_mapping: ev.knockoutMapping || 'cross_p1',
-              group_scoring: ev.stageConfigs?.group,
-              knockout_scoring: ev.stageConfigs?.knockout,
-              draw_rules: ev.drawRules,
-              prize_structure: ev.prizeStructure,
-              pairing_mode: pairingMode,
-              pairing_preset: pairingPreset,
-              avoid_same_club: existingEv?.avoidSameClub ?? false,
+            existingId:
+              existingEv?.id && uuidPattern.test(existingEv.id) ? existingEv.id : undefined,
+            payload: {
+              tournament_id: tourData.id,
+              name: ev.name,
+              event_type: ev.eventType,
+              format: ev.format === 'round_robin' ? 'group' : ev.format,
+              max_entries: ev.maxEntries || existingEv?.maxEntries || 16,
+              registration_fee: ev.entryFee ?? 500000,
+              stage_configs: {
+                group_count: ev.groupCount || 2,
+                advancing_per_group: ev.advancingPerGroup || 2,
+                advancement_rule: ev.advancementRule || 'best_runner_ups',
+                knockout_mapping: ev.knockoutMapping || 'cross_p1',
+                group_scoring: ev.stageConfigs?.group,
+                knockout_scoring: ev.stageConfigs?.knockout,
+                draw_rules: ev.drawRules,
+                prize_structure: ev.prizeStructure,
+                pairing_mode: pairingMode,
+                pairing_preset: pairingPreset,
+                avoid_same_club: existingEv?.avoidSameClub ?? false,
+              },
             },
           };
         });
 
-        // Upsert: use onConflict to update existing events instead of delete-all
-        const { error: upsertError } = await (supabase.from('tournament_events') as any).upsert(
-          eventPayloads,
-          { onConflict: 'tournament_id,event_type,name' }
-        );
+        for (const item of matchedPairs) {
+          if (!item.existingId) continue;
+          const { error: rowErr } = await (supabase.from('tournament_events') as any)
+            .update(item.payload)
+            .eq('id', item.existingId)
+            .eq('tournament_id', tourData.id);
+          if (rowErr) throw rowErr;
+        }
 
-        if (upsertError) {
-          throw upsertError;
+        const newPayloads = matchedPairs
+          .filter((item) => !item.existingId)
+          .map((item) => item.payload);
+        if (newPayloads.length > 0) {
+          const { error: upsertError } = await (supabase.from('tournament_events') as any).upsert(
+            newPayloads,
+            { onConflict: 'tournament_id,event_type,name' }
+          );
+          if (upsertError) throw upsertError;
         }
       }
     } catch (err) {

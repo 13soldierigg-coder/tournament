@@ -53,7 +53,10 @@ export function validateGameScore(
     if (maxScore === pointsPerGame) {
       if (candidateWinner === null) {
         // Tied at target is impossible in sudden death — invalid state
-        return { valid: false, reason: `Scores cannot be tied at ${pointsPerGame} in Sudden Death mode` };
+        return {
+          valid: false,
+          reason: `Scores cannot be tied at ${pointsPerGame} in Sudden Death mode`,
+        };
       }
       return { valid: true, winner: candidateWinner };
     }
@@ -64,6 +67,13 @@ export function validateGameScore(
   }
 
   // Standard BWF Deuce & Cap Logic
+  if (maxCap <= pointsPerGame) {
+    if (maxScore === pointsPerGame && diff >= 1) {
+      return { valid: true, winner: candidateWinner! };
+    }
+    return { valid: true };
+  }
+
   // Case 1: Won exactly at target without deuce (e.g. 21-19, 21-0)
   if (maxScore === pointsPerGame) {
     if (diff >= 2) {
@@ -84,7 +94,10 @@ export function validateGameScore(
       return { valid: true };
     }
     // E.g. 24-20: Invalid because game ended at 22-20
-    return { valid: false, reason: `Game must conclude when a 2-point lead is reached at ${maxScore - 1}-${minScore}` };
+    return {
+      valid: false,
+      reason: `Game must conclude when a 2-point lead is reached at ${maxScore - 1}-${minScore}`,
+    };
   }
 
   // Case 3: Reached maxCap (e.g. 30 in 21-point game)
@@ -98,7 +111,10 @@ export function validateGameScore(
       return { valid: true, winner: candidateWinner! };
     }
     // diff >= 3 (e.g. 30-27) is invalid because it should have ended at 29-27
-    return { valid: false, reason: `At cap ${maxCap}, score is only valid at ${maxCap}-${maxCap - 1} or ${maxCap}-${maxCap - 2}` };
+    return {
+      valid: false,
+      reason: `At cap ${maxCap}, score is only valid at ${maxCap}-${maxCap - 1} or ${maxCap}-${maxCap - 2}`,
+    };
   }
 
   return { valid: false, reason: 'Invalid score according to BWF Law 7' };
@@ -107,10 +123,7 @@ export function validateGameScore(
 /**
  * Calculates the current match winner and set tallies from completed game scores.
  */
-export function checkMatchWinner(
-  gameScores: GameScore[],
-  config: StageConfig
-): EngineMatchWinner {
+export function checkMatchWinner(gameScores: GameScore[], config: StageConfig): EngineMatchWinner {
   const setsNeeded = Math.floor(config.gamesPerMatch / 2) + 1;
   let setsA = 0;
   let setsB = 0;

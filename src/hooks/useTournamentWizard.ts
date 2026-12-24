@@ -12,7 +12,12 @@ import {
   CreateTournamentEventInput,
   CreateTournamentResult,
 } from '@/lib/services/tournamentService';
-import { SCORING_PRESETS, GroupAdvancementRule } from '@/engine';
+import {
+  SCORING_PRESETS,
+  inferScoringPreset,
+  normalizeStageConfig,
+  GroupAdvancementRule,
+} from '@/engine';
 import { SUPPORTED_BANKS } from '@/data/mockTournaments';
 import { EventFormState, TournamentWizardState } from '@/components/tournaments/wizard/types';
 
@@ -71,6 +76,10 @@ export function useTournamentWizard(): TournamentWizardState {
       knockoutMapping: 'cross_p1',
       scoringPreset: 'bwf_standard_21_30',
       groupScoringPreset: 'sudden_death_31',
+      groupGamesPerMatch: 1,
+      groupPointsPerGame: 31,
+      groupMaxCapPoints: 31,
+      groupIsSuddenDeath: true,
       gamesPerMatch: 3,
       pointsPerGame: 21,
       maxCapPoints: 30,
@@ -91,6 +100,10 @@ export function useTournamentWizard(): TournamentWizardState {
       knockoutMapping: 'cross_p1',
       scoringPreset: 'bwf_standard_21_30',
       groupScoringPreset: 'bwf_standard_21_30',
+      groupGamesPerMatch: 3,
+      groupPointsPerGame: 21,
+      groupMaxCapPoints: 30,
+      groupIsSuddenDeath: false,
       gamesPerMatch: 3,
       pointsPerGame: 21,
       maxCapPoints: 30,
@@ -163,6 +176,9 @@ export function useTournamentWizard(): TournamentWizardState {
               const savedKoMap = (ev.knockoutMapping as any) || 'cross_p1';
               const grpScoring = ev.stageConfigs?.group;
               const koScoring = ev.stageConfigs?.knockout;
+              const normGrp = normalizeStageConfig(grpScoring, SCORING_PRESETS.sudden_death_31);
+              const primaryRaw = savedFmt === 'round_robin' ? (grpScoring ?? koScoring) : koScoring;
+              const normKo = normalizeStageConfig(primaryRaw, SCORING_PRESETS.bwf_standard_21_30);
               const drawRules = ev.drawRules || {};
               const hasCustom = Boolean(ev.prizeStructure && ev.prizeStructure.length > 0);
               const p1 = hasCustom ? ev.prizeStructure![0]?.rewardVi || '' : '';
@@ -174,6 +190,7 @@ export function useTournamentWizard(): TournamentWizardState {
                 name: ev.nameVi || ev.nameEn || `Nội dung ${idx + 1}`,
                 eventType: ev.eventType || 'md',
                 format: savedFmt,
+                maxEntries: ev.maxEntries || 16,
                 pairingMode:
                   ev.pairingMode ||
                   ((ev.stageConfigs as Record<string, unknown> | undefined)?.pairing_mode as
@@ -187,12 +204,16 @@ export function useTournamentWizard(): TournamentWizardState {
                 advancingPerGroup: savedAdvPerGrp,
                 advancementRule: savedAdvRule,
                 knockoutMapping: savedKoMap,
-                scoringPreset: 'bwf_standard_21_30',
-                groupScoringPreset: 'sudden_death_31',
-                gamesPerMatch: (koScoring?.gamesPerMatch || 3) as 1 | 3 | 5,
-                pointsPerGame: koScoring?.pointsPerGame || 21,
-                maxCapPoints: koScoring?.maxCapPoints || 30,
-                isSuddenDeath: Boolean(koScoring?.isSuddenDeath),
+                scoringPreset: inferScoringPreset(primaryRaw, 'bwf_standard_21_30'),
+                groupScoringPreset: inferScoringPreset(grpScoring, 'sudden_death_31'),
+                groupGamesPerMatch: normGrp.gamesPerMatch,
+                groupPointsPerGame: normGrp.pointsPerGame,
+                groupMaxCapPoints: normGrp.maxCapPoints ?? normGrp.pointsPerGame,
+                groupIsSuddenDeath: normGrp.isSuddenDeath,
+                gamesPerMatch: normKo.gamesPerMatch,
+                pointsPerGame: normKo.pointsPerGame,
+                maxCapPoints: normKo.maxCapPoints ?? 30,
+                isSuddenDeath: normKo.isSuddenDeath,
                 separateClubsR1: drawRules.separateClubsInKnockoutRound1 ?? true,
                 separateClubsGroups: drawRules.separateClubsInGroups ?? true,
                 bwfSeeding: drawRules.bwfSeedPlacement ?? true,
@@ -234,6 +255,10 @@ export function useTournamentWizard(): TournamentWizardState {
       knockoutMapping: 'cross_p1',
       scoringPreset: 'bwf_standard_21_30',
       groupScoringPreset: 'short_15_21',
+      groupGamesPerMatch: 3,
+      groupPointsPerGame: 15,
+      groupMaxCapPoints: 21,
+      groupIsSuddenDeath: false,
       gamesPerMatch: 3,
       pointsPerGame: 21,
       maxCapPoints: 30,
@@ -261,13 +286,28 @@ export function useTournamentWizard(): TournamentWizardState {
         if (e.id !== id) return e;
         const updated = { ...e, ...updates };
 
-        // Auto update presets if scoringPreset changed
+        // Auto update presets if scoringPreset or groupScoringPreset changed
         if (updates.scoringPreset && updates.scoringPreset !== 'custom') {
           const p = SCORING_PRESETS[updates.scoringPreset];
           updated.gamesPerMatch = p.gamesPerMatch;
           updated.pointsPerGame = p.pointsPerGame;
-          updated.maxCapPoints = p.maxCapPoints || (p.pointsPerGame === 21 ? 30 : 21);
+          updated.maxCapPoints =
+            p.maxCapPoints ||
+            (p.isSuddenDeath ? p.pointsPerGame : p.pointsPerGame === 15 ? 21 : p.pointsPerGame + 9);
           updated.isSuddenDeath = p.isSuddenDeath;
+        }
+        if (updates.groupScoringPreset && updates.groupScoringPreset !== 'custom') {
+          const gp = SCORING_PRESETS[updates.groupScoringPreset];
+          updated.groupGamesPerMatch = gp.gamesPerMatch;
+          updated.groupPointsPerGame = gp.pointsPerGame;
+          updated.groupMaxCapPoints =
+            gp.maxCapPoints ||
+            (gp.isSuddenDeath
+              ? gp.pointsPerGame
+              : gp.pointsPerGame === 15
+                ? 21
+                : gp.pointsPerGame + 9);
+          updated.groupIsSuddenDeath = gp.isSuddenDeath;
         }
 
         return updated;
@@ -332,21 +372,38 @@ export function useTournamentWizard(): TournamentWizardState {
         events: events.map((ev) => {
           const koConfig =
             ev.scoringPreset !== 'custom'
-              ? SCORING_PRESETS[ev.scoringPreset]
-              : {
-                  gamesPerMatch: ev.gamesPerMatch,
-                  pointsPerGame: ev.pointsPerGame,
-                  maxCapPoints: ev.maxCapPoints,
-                  isSuddenDeath: ev.isSuddenDeath,
-                };
+              ? { ...SCORING_PRESETS[ev.scoringPreset] }
+              : normalizeStageConfig(
+                  {
+                    gamesPerMatch: ev.gamesPerMatch,
+                    pointsPerGame: ev.pointsPerGame,
+                    maxCapPoints: ev.maxCapPoints,
+                    isSuddenDeath: ev.isSuddenDeath,
+                  },
+                  SCORING_PRESETS.bwf_standard_21_30
+                );
 
           const grpConfig =
-            ev.groupScoringPreset !== 'custom' ? SCORING_PRESETS[ev.groupScoringPreset] : koConfig;
+            ev.format === 'round_robin'
+              ? koConfig
+              : ev.groupScoringPreset !== 'custom'
+                ? { ...SCORING_PRESETS[ev.groupScoringPreset] }
+                : normalizeStageConfig(
+                    {
+                      gamesPerMatch: ev.groupGamesPerMatch,
+                      pointsPerGame: ev.groupPointsPerGame,
+                      maxCapPoints: ev.groupMaxCapPoints,
+                      isSuddenDeath: ev.groupIsSuddenDeath,
+                    },
+                    SCORING_PRESETS.sudden_death_31
+                  );
 
           return {
+            id: ev.id,
             name: ev.name,
             eventType: ev.eventType,
             format: ev.format,
+            maxEntries: ev.maxEntries || 16,
             pairingMode: ev.pairingMode || 'fixed_pair',
             pairingPreset: ev.pairingPreset,
             groupCount: ev.groupCount,
@@ -385,7 +442,6 @@ export function useTournamentWizard(): TournamentWizardState {
                     },
                   ]
                 : undefined,
-            maxEntries: 16,
             entryFee: ev.entryFee ?? 500000,
           } as CreateTournamentEventInput;
         }),
