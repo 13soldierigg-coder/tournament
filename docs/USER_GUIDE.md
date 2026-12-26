@@ -222,8 +222,11 @@ Sau khi chốt danh sách VĐV/đôi, mở `/admin/tournaments/{slug}/draw`:
    - Ngoài ra BTC vẫn có thể chỉnh sửa thủ công **Sân / Giờ / Thời lượng** trên từng trận ở trạng thái `ready`. Hệ thống tự chặn trùng sân và trùng lịch VĐV.
    - Trọng tài (trên sân được gán) hoặc BTC bấm **Bắt đầu** → cộng điểm `+1` trực tiếp. Tỷ số đồng bộ lên trang công khai `/tournaments/{slug}/results` và bảng điểm `/scoreboard`.
    - Sau khi tất cả trận vòng bảng hoàn tất ở thể thức `group_knockout`, bấm **Xếp nhánh từ kết quả bảng** để sinh vòng loại trực tiếp.
-5. **Công bố kết quả giải**:
-   - Khi mọi nội dung hoàn tất trận chung kết, kiểm tra thứ hạng huy chương và bấm **Công bố kết quả giải**. Trạng thái giải chuyển sang `completed`, khóa chỉnh sửa và ghi nhận điểm lên `/rankings`.
+5. **Chạy thử bàn trọng tài & Đặt lại trước giờ bốc chính thức** _(nếu muốn diễn tập)_:
+   - Trước khi bấm công bố kết quả cuối giải (`completed`), BTC có thể ghép cặp thử, công bố sơ đồ thử, phân sân và vào `/admin/tournaments/{slug}/dispatch` bấm **Bắt đầu** / `+1` điểm để kiểm tra luồng trọng tài.
+   - Sau khi kiểm tra xong, cuộn xuống cuối trang `/draw` bấm **Đặt lại bốc thăm / chạy thử** → chọn **Xóa bảng & điểm thử nội dung này** _(chỉ xóa bảng & điểm của nội dung đang chọn)_ hoặc **Reset toàn giải về trước lúc ghép cặp & chia bảng** _(đưa giải về lại trạng thái mở đăng ký ban đầu để chờ bốc thăm chính thức)_. Toàn bộ danh sách VĐV đã duyệt, bậc trình/giới tính và phân công trọng tài theo sân đều được giữ nguyên.
+6. **Công bố kết quả giải**:
+   - Khi mọi nội dung hoàn tất trận chung kết, kiểm tra thứ hạng huy chương và bấm **Công bố kết quả giải**. Trạng thái giải chuyển sang `completed`, khóa chỉnh sửa vĩnh viễn và ghi nhận điểm lên `/rankings`. _(Không bấm nút này khi đang chạy thử)_.
 
 ---
 
@@ -254,4 +257,5 @@ Khi khởi tạo hoặc nâng cấp cơ sở dữ liệu Supabase từ đầu, c
 9. [manage_vt_registrations.sql](../sql/manage_vt_registrations.sql) — các RPC `update_vt_registration` và `delete_vt_registration` cho phép BTC sửa thông tin / chuyển nội dung hoặc xóa VĐV đã đăng ký một cách giao dịch, đồng bộ `athletes` & `tournament_entries` và chặn xóa sau khi đã bốc thăm bảng.
 10. [public_tiered_roster.sql](../sql/public_tiered_roster.sql) — RPC `list_public_vt_entries` hiển thị công khai cả VĐV cá nhân đã duyệt ở nội dung chia trình (kèm `entry_kind = 'individual'`, trạng thái chờ ghép cặp và giới tính `gender` để tách cột Nam/Nữ cho `Đôi Nam - Nữ`) lẫn các cặp chính thức trong `tournament_entries` mà không lộ PII hay bậc trình nội bộ.
 11. [public_banner_storage.sql](../sql/public_banner_storage.sql) — bucket công khai `vt-banners` cho ảnh bìa giải đấu thật do BTC tải lên (giới hạn 5 MB, tách biệt hoàn toàn với bucket biên lai riêng tư `vt-receipts`).
-12. _(Chỉ khi cần tạo cấu trúc `court_pins` / auth trigger local)_: [auth_setup.sql](../sql/auth_setup.sql).
+12. [reset_competition_draw.sql](../sql/reset_competition_draw.sql) — RPC `reset_vt_competition_draw` cho phép chủ giải/admin reset toàn bộ bảng đấu, lịch sân và điểm chạy thử (tùy chọn mở khóa ghép cặp chia trình) trước khi công bố kết quả chính thức.
+13. _(Chỉ khi cần tạo cấu trúc `court_pins` / auth trigger local)_: [auth_setup.sql](../sql/auth_setup.sql).

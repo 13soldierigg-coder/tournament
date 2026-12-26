@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { applyAction, applyBatchSchedule, buildPlan, medals, tables, type Board } from './engine';
+import {
+  applyAction,
+  applyBatchSchedule,
+  applyResetDraw,
+  buildPlan,
+  medals,
+  tables,
+  type Board,
+} from './engine';
 import type { MockEvent } from '@/data/mockTournaments';
 const short = { gamesPerMatch: 1, pointsPerGame: 1, isSuddenDeath: true };
 const event: MockEvent = {
@@ -123,5 +131,39 @@ describe('competition lifecycle', () => {
         { id: m2.id, court: 1, time: '2027-01-01T08:15:00+07:00', minutes: 25 },
       ])
     ).toThrow('CONFLICT');
+  });
+
+  it('resets test draws per-event or across the tournament with tiered unpairing and blocks published boards', () => {
+    const b: Board = {
+      published: false,
+      teams: [
+        { id: 't1', event: 'md', name: 'Pair 1', members: ['a1', 'a2'], seed: 1 },
+        { id: 't2', event: 'md', name: 'Pair 2', members: ['a3', 'a4'], seed: 2 },
+        { id: 'x1', event: 'xd', name: 'XD 1', members: ['a5', 'a6'], seed: 1 },
+        { id: 'x2', event: 'xd', name: 'XD 2', members: ['a7', 'a8'] },
+      ],
+      matches: [],
+    };
+    const drawMd = buildPlan(b, event, 1, { t1: 1, t2: 2 });
+    const withMd = applyAction(b, event, { type: 'draw', data: drawMd });
+    const xdEvent = { ...event, id: 'xd', eventType: 'xd' as const, nameVi: 'XD', nameEn: 'XD' };
+    const withBoth = applyAction(withMd, xdEvent, {
+      type: 'draw',
+      data: buildPlan(withMd, xdEvent, 1, {}),
+    });
+
+    // Single-event reset clears only md matches & seeds while preserving xd matches and md pairs
+    const resetMdOnly = applyResetDraw(withBoth, { eventId: 'md' });
+    expect(resetMdOnly.matches.some((m) => m.event === 'md')).toBe(false);
+    expect(resetMdOnly.matches.some((m) => m.event === 'xd')).toBe(true);
+    expect(resetMdOnly.teams.filter((t) => t.event === 'md')).toHaveLength(2);
+    expect(resetMdOnly.teams.every((t) => t.event !== 'md' || t.seed === undefined)).toBe(true);
+
+    // Full reset with unpairEventIds clears all matches and tiered pairs
+    const resetAll = applyResetDraw(withBoth, { unpairEventIds: ['md', 'xd'] });
+    expect(resetAll.matches).toHaveLength(0);
+    expect(resetAll.teams).toHaveLength(0);
+
+    expect(() => applyResetDraw({ ...withBoth, published: true })).toThrow('LOCKED');
   });
 });

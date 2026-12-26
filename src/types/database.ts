@@ -785,6 +785,19 @@ export type Database = {
           success: boolean;
         };
       };
+      reset_vt_competition_draw: {
+        Args: {
+          p_tournament: string;
+          p_event?: string | null;
+          p_unpair_tiered?: boolean;
+        };
+        Returns: {
+          success: boolean;
+          deleted_matches: number;
+          unpaired_events: number;
+          tournament_status: string;
+        };
+      };
       calculate_club_rankings: {
         Args: {
           p_tournament_id?: string | null;

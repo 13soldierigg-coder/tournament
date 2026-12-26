@@ -370,3 +370,25 @@ export function applyBatchSchedule(
 
   return board;
 }
+
+export function applyResetDraw(
+  prev: Board,
+  options?: { eventId?: string; unpairEventIds?: string[] }
+): Board {
+  if (prev.published) throw Error('LOCKED');
+  const board = structuredClone(prev);
+  const eventId = options?.eventId;
+  const unpairSet = new Set(options?.unpairEventIds ?? []);
+
+  board.matches = board.matches.filter((m) => (eventId ? m.event !== eventId : false));
+  board.teams = board.teams
+    .filter((t) => !unpairSet.has(t.event))
+    .map((t) => {
+      if (!eventId || t.event === eventId) {
+        return { ...t, seed: undefined, medal: undefined };
+      }
+      return t;
+    });
+
+  return board;
+}

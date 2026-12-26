@@ -10,6 +10,7 @@ import { isTieredPairingEvent, type CommittedPairItem } from '@/components/organ
 import {
   applyAction,
   applyBatchSchedule,
+  applyResetDraw,
   type Action,
   type Board,
   type Match,
@@ -230,6 +231,52 @@ export async function saveBatchSchedule(
   const { error } = await createClient().rpc('batch_schedule_vt_matches', {
     p_tournament: t.id,
     p_items: items,
+  });
+  if (error) throw Error(error.message);
+  return loadBoard(t);
+}
+
+export async function resetCompetitionDraw(
+  t: Details,
+  options?: { eventId?: string; unpairTiered?: boolean }
+): Promise<Board> {
+  if (t.sample || isLocal(t)) {
+    const unpairEventIds = options?.unpairTiered
+      ? t.events
+          .filter(
+            (ev) => (!options.eventId || ev.id === options.eventId) && isTieredPairingEvent(ev)
+          )
+          .map((ev) => ev.id)
+      : [];
+    const updated = applyResetDraw(await loadBoard(t), {
+      eventId: options?.eventId,
+      unpairEventIds,
+    });
+    localStorage.setItem(key(t), JSON.stringify(updated));
+    if (t.sample && unpairEventIds.length && typeof window !== 'undefined') {
+      try {
+        const storageKey = 'vt-preview-entries:v1:' + t.slug;
+        const stored = JSON.parse(localStorage.getItem(storageKey) || 'null') as Record<
+          string,
+          CommittedPairItem[]
+        > | null;
+        if (stored) {
+          for (const evId of unpairEventIds) {
+            delete stored[evId];
+          }
+          localStorage.setItem(storageKey, JSON.stringify(stored));
+        }
+      } catch {
+        // ignore malformed local preview storage
+      }
+    }
+    return loadBoard(t);
+  }
+
+  const { error } = await createClient().rpc('reset_vt_competition_draw', {
+    p_tournament: t.id,
+    p_event: options?.eventId ?? null,
+    p_unpair_tiered: Boolean(options?.unpairTiered),
   });
   if (error) throw Error(error.message);
   return loadBoard(t);

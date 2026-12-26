@@ -1142,6 +1142,48 @@
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
+.resetWrap {
+  margin-top: 22px;
+}
+.page .resetTrigger {
+  border-color: #b6c5d4;
+  color: #103966;
+  background: #ffffff;
+}
+.resetPanel {
+  background: #fff9eb;
+  border: 1px solid #ead196;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+}
+.resetPanel p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #4d3308;
+}
+.resetActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.page .resetSecondary {
+  border-color: #103966;
+  color: #103966;
+  background: #ffffff;
+}
+.page .resetDanger {
+  background: #9e1c28;
+  border-color: #9e1c28;
+  color: #ffffff;
+}
+.page .resetDanger:hover:not(:disabled) {
+  background: #7d141e;
+  border-color: #7d141e;
+  color: #ffffff;
+}
 @media (max-width: 900px) {
   .layout,
   .roster {
@@ -1203,5 +1245,9 @@
   }
   .page h2 {
     font-size: 16px;
+  }
+  .resetActions button {
+    width: 100%;
+    justify-content: center;
   }
 }

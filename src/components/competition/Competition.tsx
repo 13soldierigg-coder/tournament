@@ -10,6 +10,7 @@ import {
   Trophy,
   UsersRound,
   Check,
+  RotateCcw,
   RotateCw,
   ChevronRight,
 } from 'lucide-react';
@@ -35,7 +36,7 @@ import type { BatchScheduleItem } from './autoSchedule';
 import AutoSchedulePanel from './AutoSchedulePanel';
 import EventDiagramView from './EventDiagramView';
 import ScheduleMatrixView from './ScheduleMatrixView';
-import { loadBoard, loadTour, save, saveBatchSchedule, key } from './store';
+import { loadBoard, loadTour, resetCompetitionDraw, save, saveBatchSchedule } from './store';
 import base from '@/components/home/home.module.css';
 import s from './competition.module.css';
 
@@ -57,6 +58,7 @@ const errors: Record<string, string> = {
   INVALID_MATCH: 'Có trận không còn ở trạng thái sẵn sàng. Hãy làm mới trước khi xếp lại.',
   UNFINISHED: 'Hãy hoàn tất tất cả nội dung trước khi công bố.',
   LOCKED: 'Giải đã khóa kết quả.',
+  TOURNAMENT_LOCKED: 'Giải đã khóa chỉnh sửa.',
   GROUPS_INCOMPLETE: 'Vòng bảng chưa hoàn tất.',
 };
 const localTime = (iso: string) =>
@@ -81,6 +83,7 @@ export default function Competition({ preview = false, viewer = false, dispatch 
   const [offline, setOffline] = useState(false);
   const [err, setErr] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [court, setCourt] = useState('');
   const [search, setSearch] = useState('');
   const [flashMatchId, setFlashMatchId] = useState<string | null>(null);
@@ -158,6 +161,7 @@ export default function Competition({ preview = false, viewer = false, dispatch 
     setSeeds({});
     setGroups(Math.min(event?.groupCount || 2, Math.max(1, Math.floor(teams.length / 2))));
     setConfirm(false);
+    setResetOpen(false);
     setCourt('');
     setSearch('');
   }, [id, event, teams.length]);
@@ -232,6 +236,36 @@ export default function Competition({ preview = false, viewer = false, dispatch 
       setPlan(buildPlan(board!, event!, groups, seeds, advance));
     } catch (e) {
       handle(e);
+    }
+  }
+  async function runReset(eventId?: string, unpairTiered = false) {
+    if (!tour || busy || viewer || referee) return;
+    revision.current++;
+    setBusy(true);
+    setErr('');
+    setNotice('');
+    try {
+      const nextBoard = await resetCompetitionDraw(tour, { eventId, unpairTiered });
+      setBoard(nextBoard);
+      setPlan(undefined);
+      setSeeds({});
+      setConfirm(false);
+      setResetOpen(false);
+      setNotice(
+        unpairTiered
+          ? tr(
+              'Đã reset toàn giải về trạng thái chờ ghép cặp & chia bảng chính thức. Toàn bộ VĐV đã duyệt vẫn được giữ nguyên.',
+              'Reset the full tournament back to pre-pairing & pre-draw state. All approved athletes remain intact.'
+            )
+          : tr(
+              'Đã xóa bảng đấu, lịch sân và điểm thử của nội dung đang chọn để sẵn sàng bốc thăm lại.',
+              'Cleared the test draw, schedules, and scores for this event.'
+            )
+      );
+    } catch (e) {
+      handle(e);
+    } finally {
+      setBusy(false);
     }
   }
   function jumpToMatch(targetEventId: string, matchId: string) {
@@ -880,26 +914,73 @@ export default function Competition({ preview = false, viewer = false, dispatch 
                       </section>
                     </aside>
                   </div>
-                  {preview && !viewer && (
-                    <button
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            tr(
-                              'Đặt lại sơ đồ, lịch và điểm của bản thử này?',
-                              'Reset the demo draw and scores?'
-                            )
-                          )
-                        ) {
-                          localStorage.removeItem(key(tour));
-                          reload((x) => x + 1);
-                        }
-                      }}
-                    >
-                      {tr('Đặt lại bản thử', 'Reset demo')}
-                    </button>
-                  )}
+                  {!viewer &&
+                    !referee &&
+                    !board.published &&
+                    (board.matches.length > 0 ||
+                      board.teams.some((tm) =>
+                        tour.events.some((ev) => ev.id === tm.event && isTieredPairingEvent(ev))
+                      )) && (
+                      <section className={s.resetWrap}>
+                        {!resetOpen ? (
+                          <button
+                            type="button"
+                            className={s.resetTrigger}
+                            disabled={busy}
+                            onClick={() => setResetOpen(true)}
+                          >
+                            <RotateCcw />
+                            {tr('Đặt lại bốc thăm / chạy thử', 'Reset test draw & scores')}
+                          </button>
+                        ) : (
+                          <div
+                            className={s.resetPanel}
+                            role="region"
+                            aria-label={tr('Đặt lại chạy thử', 'Reset test run')}
+                          >
+                            <p>
+                              {tr(
+                                'Xóa bảng đấu, lịch sân và điểm chạy thử để chờ bốc thăm chính thức. Toàn bộ danh sách VĐV đã duyệt, bậc trình/giới tính và phân công trọng tài sân vẫn được giữ nguyên.',
+                                'Clears test groups, schedules, and scores so you can wait for the official draw. Approved athletes, tiers/genders, and court referee assignments stay intact.'
+                              )}
+                            </p>
+                            <div className={s.resetActions}>
+                              {matches.length > 0 && (
+                                <button
+                                  type="button"
+                                  className={s.resetSecondary}
+                                  disabled={busy}
+                                  onClick={() => void runReset(event.id, false)}
+                                >
+                                  {tr(
+                                    `Xóa bảng & điểm thử nội dung này (${event.nameVi})`,
+                                    `Reset this event draw (${event.nameEn})`
+                                  )}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className={s.resetDanger}
+                                disabled={busy}
+                                onClick={() => void runReset(undefined, true)}
+                              >
+                                {tr(
+                                  'Reset toàn giải về trước lúc ghép cặp & chia bảng',
+                                  'Reset entire tournament before pairing & draw'
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => setResetOpen(false)}
+                              >
+                                {tr('Hủy', 'Cancel')}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </section>
+                    )}
                 </>
               )}
             </>
