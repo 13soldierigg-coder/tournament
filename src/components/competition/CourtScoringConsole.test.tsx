@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CourtScoringConsole from './CourtScoringConsole';
 import { setPreviewCourtPin } from '@/lib/courtPinSession';
@@ -17,7 +17,7 @@ vi.mock('@/components/home/PublicLayout', () => ({
   PublicLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-describe('CourtScoringConsole preview workflow', () => {
+describe('CourtScoringConsole dedicated live view & BWF doubles service tracker', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.stubEnv('NODE_ENV', 'development');
@@ -74,7 +74,7 @@ describe('CourtScoringConsole preview workflow', () => {
     localStorage.clear();
   });
 
-  it('unlocks court with valid PIN, starts match, scores +1, undoes -1, and reverts start', async () => {
+  it('switches into dedicated live view, sets server/receiver, tracks BWF service-over automatically, and supports -1 undo', async () => {
     render(<CourtScoringConsole preview />);
 
     expect(await screen.findByText('Mở Bảng Chấm Điểm Sân 1')).toBeInTheDocument();
@@ -93,24 +93,46 @@ describe('CourtScoringConsole preview workflow', () => {
     expect(await screen.findByText('Sài Gòn Cup 2027')).toBeInTheDocument();
     expect(screen.getByText('Trọng tài Hùng')).toBeInTheDocument();
     expect(screen.getByText('09/01/2027 14:00')).toBeInTheDocument();
-    expect(screen.getByText('Hùng / Thanh')).toBeInTheDocument();
-    expect(screen.getByText('Cường / Danh')).toBeInTheDocument();
 
+    // Start match -> switches to dedicated full-screen umpire mode
     fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu trận' }));
 
-    const plusBtn = await screen.findByRole('button', { name: 'Cộng 1 điểm Hùng / Thanh' });
-    fireEvent.click(plusBtn);
+    const diagram = await screen.findByLabelText('Sơ đồ vị trí đứng trên sân');
+    expect(diagram).toBeInTheDocument();
+    expect(screen.queryByText('Sắp thi đấu trên Sân 1')).not.toBeInTheDocument();
 
-    const minusBtn = await screen.findByRole('button', { name: 'Trừ 1 điểm Hùng / Thanh' });
-    expect(minusBtn).not.toBeDisabled();
-    expect(await screen.findByText('1')).toBeInTheDocument();
+    // Select server Thanh (Team A) and receiver Danh (Team B)
+    const picker = screen.getByLabelText('Chọn người giao cầu và nhận cầu');
+    fireEvent.click(within(picker).getByRole('button', { name: 'Thanh' }));
+    const danhButtons = within(picker).getAllByRole('button', { name: 'Danh' });
+    fireEvent.click(danhButtons[danhButtons.length - 1]);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Áp dụng vị trí đứng' }));
 
-    fireEvent.click(minusBtn);
+    const scoreControls = screen.getByLabelText('Bảng ghi điểm trực tiếp');
+    expect(within(scoreControls).getByText('Giao: Thanh')).toBeInTheDocument();
+    expect(within(scoreControls).getByText('Nhận: Danh')).toBeInTheDocument();
+
+    // Point for serving side (Team A: 1-0) -> Thanh swaps to Left, Cường becomes receiver
+    fireEvent.click(screen.getByRole('button', { name: 'Cộng 1 điểm Hùng / Thanh' }));
+    expect(await within(scoreControls).findByText('1')).toBeInTheDocument();
+    expect(within(scoreControls).getByText('Giao: Thanh')).toBeInTheDocument();
+    expect(within(scoreControls).getByText('Nhận: Cường')).toBeInTheDocument();
+
+    // Point for receiving side (Team B: 1-1) -> automatic service-over to Cường without swapping boxes!
+    fireEvent.click(screen.getByRole('button', { name: 'Cộng 1 điểm Cường / Danh' }));
+    expect(await within(scoreControls).findByText('Giao: Cường')).toBeInTheDocument();
+    expect(within(scoreControls).getByText('Nhận: Thanh')).toBeInTheDocument();
+
+    // Undo -1 on Team B -> restores 1-0 and Thanh serving again
+    fireEvent.click(screen.getByRole('button', { name: 'Trừ 1 điểm Cường / Danh' }));
+    expect(await within(scoreControls).findByText('Giao: Thanh')).toBeInTheDocument();
+    expect(within(scoreControls).getByText('Nhận: Cường')).toBeInTheDocument();
+
+    // Undo -1 on Team A -> back to 0-0 and revert accidental start back to queue view
+    fireEvent.click(screen.getByRole('button', { name: 'Trừ 1 điểm Hùng / Thanh' }));
     const revertBtn = await screen.findByRole('button', {
       name: 'Thu hồi Bắt đầu (trả về chờ đấu)',
     });
-    expect(revertBtn).toBeInTheDocument();
-
     fireEvent.click(revertBtn);
     expect(await screen.findByRole('button', { name: 'Bắt đầu trận' })).toBeInTheDocument();
   });

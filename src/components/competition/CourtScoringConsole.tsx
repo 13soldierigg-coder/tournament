@@ -5,18 +5,24 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   CalendarClock,
   CheckCircle2,
   KeyRound,
+  ListChecks,
   LogOut,
   Play,
   Radio,
+  RefreshCw,
   RotateCcw,
   RotateCw,
   ShieldCheck,
   Undo2,
+  Users,
 } from 'lucide-react';
 import { PublicLayout } from '@/components/home/PublicLayout';
+import { isDoublesEvent } from '@/components/organizer/manualEntries';
+import { validateGameScore } from '@/engine';
 import { useLanguage } from '@/i18n';
 import {
   clearCourtPinSession,
@@ -25,6 +31,24 @@ import {
 } from '@/lib/courtPinSession';
 import { formatVnDateTime } from '@/lib/vnDateTime';
 import { rules, type Action, type Match } from './engine';
+import {
+  advanceServiceOnPoint,
+  clearMatchServiceState,
+  configureGameService,
+  createInitialServiceState,
+  deriveCourtView,
+  extractPairNames,
+  loadMatchServiceState,
+  revertServiceOnUndo,
+  saveMatchServiceState,
+  swapTeamBoxes,
+  switchServingSide,
+  toggleFlippedEnds,
+  type CourtCellView,
+  type MatchServiceState,
+  type PlayerIdx,
+  type Side,
+} from './serviceTracker';
 import { loadCourtConsoleData, mutateCourtMatchScore, type CourtConsolePayload } from './store';
 import base from '@/components/home/home.module.css';
 import s from './courtScoring.module.css';
@@ -104,6 +128,12 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
   const [notice, setNotice] = useState('');
   const [offline, setOffline] = useState(false);
   const [reopenConfirmId, setReopenConfirmId] = useState<string | null>(null);
+  const [showQueueOverlay, setShowQueueOverlay] = useState(false);
+  const [serviceState, setServiceState] = useState<MatchServiceState | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [draftServingSide, setDraftServingSide] = useState<Side>('a');
+  const [draftServerIdx, setDraftServerIdx] = useState<PlayerIdx>(0);
+  const [draftReceiverIdx, setDraftReceiverIdx] = useState<PlayerIdx>(0);
   const revision = useRef(0);
 
   const mapError = useCallback(
@@ -180,6 +210,7 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
     setPayload(null);
     setNeedsPin(false);
     setReopenConfirmId(null);
+    setShowQueueOverlay(false);
     void loadBoardData(cached, false);
     // Intentional trigger on route param changes only
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -192,100 +223,6 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
     }, 4000);
     return () => window.clearInterval(timer);
   }, [activePin, busy, loadBoardData, needsPin, payload]);
-
-  async function handleUnlockWithPin(ev: FormEvent) {
-    ev.preventDefault();
-    const cleanPin = pinInput.trim();
-    if (!/^[0-9]{4,6}$/.test(cleanPin)) {
-      setErr(tr('Mã PIN sân phải gồm từ 4 đến 6 chữ số.', 'PIN must be 4 to 6 digits.'));
-      return;
-    }
-    setBusy(true);
-    setErr('');
-    try {
-      const data = await loadCourtConsoleData(slug, courtNumber, cleanPin, preview);
-      saveCourtPinSession({
-        tournamentId: data.tour.id,
-        tournamentSlug: data.tour.slug,
-        tournamentName: data.tour.nameVi,
-        courtNumber,
-        courtsCount: data.tour.courtsCount,
-        pin: cleanPin,
-        refereeName: data.refereeName,
-      });
-      setActivePin(cleanPin);
-      setPinInput('');
-      setPayload(data);
-      setNeedsPin(false);
-      setOffline(false);
-    } catch (ex) {
-      clearCourtPinSession(slug, courtNumber);
-      setErr(mapError(ex));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function mutateScore(
-    m: Match,
-    action: Extract<Action, { type: 'start' | 'point' | 'unpoint' | 'undo_game' }>
-  ) {
-    if (!payload || busy || payload.board.published) return;
-    const event = payload.tour.events.find((ev) => ev.id === m.event);
-    if (!event) return;
-
-    revision.current += 1;
-    setBusy(true);
-    setErr('');
-    setNotice('');
-    setReopenConfirmId(null);
-
-    try {
-      const nextBoard = await mutateCourtMatchScore({
-        tour: payload.tour,
-        event,
-        action,
-        courtNumber,
-        pin: activePin,
-        preview,
-      });
-      setPayload((prev) => (prev ? { ...prev, board: nextBoard } : prev));
-      setOffline(false);
-    } catch (ex) {
-      const code = ex instanceof Error ? ex.message : '';
-      if (code === 'FORBIDDEN' || code === 'PIN_REQUIRED') {
-        clearCourtPinSession(slug, courtNumber);
-        setActivePin(null);
-        setPayload(null);
-        setNeedsPin(true);
-      } else {
-        try {
-          const refreshed = await loadCourtConsoleData(slug, courtNumber, activePin, preview);
-          setPayload(refreshed);
-        } catch {
-          // Keep current state on transient reload failure
-        }
-      }
-      setErr(mapError(ex));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function handleExitPin() {
-    clearCourtPinSession(slug, courtNumber);
-    setActivePin(null);
-    if (preview) {
-      setPayload(null);
-      setNeedsPin(true);
-      return;
-    }
-    router.push(
-      `/login?tab=referee&slug=${encodeURIComponent(slug)}&court=${encodeURIComponent(
-        String(courtNumber)
-      )}`
-    );
-  }
 
   const eventMap = useMemo(
     () => new Map((payload?.tour.events || []).map((ev) => [ev.id, ev])),
@@ -326,6 +263,204 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
     [courtMatches]
   );
 
+  const activeLiveMatch = liveMatches[0] ?? null;
+
+  useEffect(() => {
+    if (!activeLiveMatch) {
+      setServiceState(null);
+      setPickerOpen(false);
+      setShowQueueOverlay(false);
+      return;
+    }
+    const ev = eventMap.get(activeLiveMatch.event);
+    const isDoubles = isDoublesEvent(ev?.eventType);
+    const loaded = loadMatchServiceState(activeLiveMatch.id, isDoubles);
+    setServiceState(loaded);
+
+    const needsSetup = loaded.configuredGameIndex !== activeLiveMatch.games.length;
+    setPickerOpen(needsSetup);
+    setDraftServingSide(loaded.servingSide);
+    const serveScore = loaded.servingSide === 'a' ? activeLiveMatch.pa : activeLiveMatch.pb;
+    const activeBox = serveScore % 2 === 0 ? 'right' : 'left';
+    if (isDoubles) {
+      const sIdx =
+        loaded.servingSide === 'a'
+          ? activeBox === 'right'
+            ? loaded.rightA
+            : loaded.leftA
+          : activeBox === 'right'
+            ? loaded.rightB
+            : loaded.leftB;
+      const rIdx =
+        loaded.servingSide === 'a'
+          ? activeBox === 'right'
+            ? loaded.rightB
+            : loaded.leftB
+          : activeBox === 'right'
+            ? loaded.rightA
+            : loaded.leftA;
+      setDraftServerIdx(sIdx);
+      setDraftReceiverIdx(rIdx);
+    } else {
+      setDraftServerIdx(0);
+      setDraftReceiverIdx(0);
+    }
+  }, [activeLiveMatch?.id, activeLiveMatch?.games.length, eventMap]);
+
+  async function handleUnlockWithPin(ev: FormEvent) {
+    ev.preventDefault();
+    const cleanPin = pinInput.trim();
+    if (!/^[0-9]{4,6}$/.test(cleanPin)) {
+      setErr(tr('Mã PIN sân phải gồm từ 4 đến 6 chữ số.', 'PIN must be 4 to 6 digits.'));
+      return;
+    }
+    setBusy(true);
+    setErr('');
+    try {
+      const data = await loadCourtConsoleData(slug, courtNumber, cleanPin, preview);
+      saveCourtPinSession({
+        tournamentId: data.tour.id,
+        tournamentSlug: data.tour.slug,
+        tournamentName: data.tour.nameVi,
+        courtNumber,
+        courtsCount: data.tour.courtsCount,
+        pin: cleanPin,
+        refereeName: data.refereeName,
+      });
+      setActivePin(cleanPin);
+      setPinInput('');
+      setPayload(data);
+      setNeedsPin(false);
+      setOffline(false);
+    } catch (ex) {
+      clearCourtPinSession(slug, courtNumber);
+      setErr(mapError(ex));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function updateService(updater: (prev: MatchServiceState) => MatchServiceState) {
+    setServiceState((prev) => {
+      if (!prev) return prev;
+      const next = updater(prev);
+      saveMatchServiceState(next);
+      return next;
+    });
+  }
+
+  async function mutateScore(
+    m: Match,
+    action: Extract<Action, { type: 'start' | 'point' | 'unpoint' | 'undo_game' }>
+  ) {
+    if (!payload || busy || payload.board.published) return;
+    const ev = payload.tour.events.find((x) => x.id === m.event);
+    if (!ev) return;
+
+    const isDoubles = isDoublesEvent(ev.eventType);
+    const cfg = rules(ev, m);
+    revision.current += 1;
+    setBusy(true);
+    setErr('');
+    setNotice('');
+    setReopenConfirmId(null);
+
+    try {
+      const nextBoard = await mutateCourtMatchScore({
+        tour: payload.tour,
+        event: ev,
+        action,
+        courtNumber,
+        pin: activePin,
+        preview,
+      });
+      setPayload((prev) => (prev ? { ...prev, board: nextBoard } : prev));
+      setOffline(false);
+
+      if (action.type === 'start') {
+        setShowQueueOverlay(false);
+      } else if (action.type === 'point') {
+        const nextPa = action.data.side === 'a' ? m.pa + 1 : m.pa;
+        const nextPb = action.data.side === 'b' ? m.pb + 1 : m.pb;
+        const didGameEnd = Boolean(validateGameScore(nextPa, nextPb, cfg).winner);
+        const updatedMatch = nextBoard.matches.find((item) => item.id === m.id);
+        const baseSvc =
+          serviceState && serviceState.matchId === m.id
+            ? serviceState
+            : loadMatchServiceState(m.id, isDoubles);
+        const nextSvc = advanceServiceOnPoint(baseSvc, {
+          winnerSide: action.data.side,
+          prevPa: m.pa,
+          prevPb: m.pb,
+          prevGamesCount: m.games.length,
+          didGameEnd,
+        });
+        saveMatchServiceState(nextSvc);
+        setServiceState(nextSvc);
+        if (updatedMatch?.status !== 'in_progress') {
+          setShowQueueOverlay(false);
+        }
+      } else if (action.type === 'unpoint') {
+        const baseSvc =
+          serviceState && serviceState.matchId === m.id
+            ? serviceState
+            : loadMatchServiceState(m.id, isDoubles);
+        const reverted = revertServiceOnUndo(baseSvc);
+        saveMatchServiceState(reverted);
+        setServiceState(reverted);
+      } else if (action.type === 'undo_game') {
+        if (m.games.length === 0 && m.pa === 0 && m.pb === 0) {
+          clearMatchServiceState(m.id);
+          setServiceState(null);
+          setShowQueueOverlay(false);
+        } else {
+          const baseSvc =
+            serviceState && serviceState.matchId === m.id
+              ? serviceState
+              : loadMatchServiceState(m.id, isDoubles);
+          const reverted = revertServiceOnUndo(baseSvc);
+          saveMatchServiceState(reverted);
+          setServiceState(reverted);
+          setShowQueueOverlay(false);
+        }
+      }
+    } catch (ex) {
+      const code = ex instanceof Error ? ex.message : '';
+      if (code === 'FORBIDDEN' || code === 'PIN_REQUIRED') {
+        clearCourtPinSession(slug, courtNumber);
+        setActivePin(null);
+        setPayload(null);
+        setNeedsPin(true);
+      } else {
+        try {
+          const refreshed = await loadCourtConsoleData(slug, courtNumber, activePin, preview);
+          setPayload(refreshed);
+        } catch {
+          // Keep current state on transient reload failure
+        }
+      }
+      setErr(mapError(ex));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleExitPin() {
+    clearCourtPinSession(slug, courtNumber);
+    setActivePin(null);
+    setShowQueueOverlay(false);
+    if (preview) {
+      setPayload(null);
+      setNeedsPin(true);
+      return;
+    }
+    router.push(
+      `/login?tab=referee&slug=${encodeURIComponent(slug)}&court=${encodeURIComponent(
+        String(courtNumber)
+      )}`
+    );
+  }
+
   const backHref = preview
     ? `/preview/${encodeURIComponent(slug)}`
     : `/tournaments/${encodeURIComponent(slug)}`;
@@ -354,6 +489,514 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
       </div>
     );
   };
+
+  const renderCourtCell = (cell: CourtCellView) => {
+    const isEmpty = !cell.playerName;
+    const roleLabel =
+      cell.role === 'server'
+        ? tr('GIAO CẦU', 'SERVING')
+        : cell.role === 'receiver'
+          ? tr('NHẬN CẦU', 'RECEIVING')
+          : '';
+    return (
+      <div
+        className={s.courtCell}
+        data-box={cell.box}
+        data-role={cell.role}
+        data-empty={isEmpty ? 'true' : undefined}
+      >
+        <div className={s.cellTopLine}>
+          <span className={s.cellBoxTag}>{en ? cell.boxLabelEn : cell.boxLabelVi}</span>
+          {roleLabel && (
+            <span className={s.cellRoleTag} data-role={cell.role}>
+              {roleLabel}
+            </span>
+          )}
+        </div>
+        <strong className={s.cellPlayerName}>{cell.playerName || '—'}</strong>
+      </div>
+    );
+  };
+
+  const dedicatedLiveMode = Boolean(payload && activeLiveMatch && !showQueueOverlay);
+
+  if (dedicatedLiveMode && payload && activeLiveMatch) {
+    const m = activeLiveMatch;
+    const ev = eventMap.get(m.event);
+    const isDoubles = isDoublesEvent(ev?.eventType);
+    const teamA = m.a ? teamMap.get(m.a) : undefined;
+    const teamB = m.b ? teamMap.get(m.b) : undefined;
+    const namesA = extractPairNames(teamA?.name || m.left || 'Đội A', teamA?.memberNames);
+    const namesB = extractPairNames(teamB?.name || m.right || 'Đội B', teamB?.memberNames);
+    const cfg = ev
+      ? rules(ev, m)
+      : { gamesPerMatch: 3, pointsPerGame: 21, maxCapPoints: 30, isSuddenDeath: false };
+    const setsA = m.games.filter((g) => g.scoreA > g.scoreB).length;
+    const setsB = m.games.length - setsA;
+
+    const currentSvc =
+      serviceState && serviceState.matchId === m.id
+        ? serviceState
+        : createInitialServiceState(m.id, isDoubles);
+    const view = deriveCourtView(currentSvc, m.pa, m.pb, namesA, namesB);
+    const topTeamName = view.topSide === 'a' ? teamA?.name || 'Đội 1' : teamB?.name || 'Đội 2';
+    const bottomTeamName =
+      view.bottomSide === 'a' ? teamA?.name || 'Đội 1' : teamB?.name || 'Đội 2';
+    const showPicker = pickerOpen || currentSvc.configuredGameIndex !== m.games.length;
+    const receiverPairNames = draftServingSide === 'a' ? namesB : namesA;
+    const servingTeamLabel =
+      draftServingSide === 'a' ? teamA?.name || 'Đội 1' : teamB?.name || 'Đội 2';
+    const receivingTeamLabel =
+      draftServingSide === 'a' ? teamB?.name || 'Đội 2' : teamA?.name || 'Đội 1';
+
+    const scoreSideRows: Side[] = [view.topSide, view.bottomSide];
+
+    return (
+      <main className={s.dedicatedPage}>
+        <header className={s.dedTopBar}>
+          <div className={s.dedBarInner}>
+            <div className={s.dedIdentity}>
+              <span className={s.dedCourtPill}>
+                {tr('Sân ', 'Court ')}
+                {courtNumber}
+              </span>
+              <div className={s.dedTitleStack}>
+                <strong>{ev ? (en ? ev.nameEn : ev.nameVi) : ''}</strong>
+                <span>
+                  {tr('Trận', 'Match')} #{m.number} · {m.label}
+                </span>
+              </div>
+            </div>
+
+            <div className={s.dedTopActions}>
+              <button
+                type="button"
+                className={s.dedGhostBtn}
+                onClick={() => setShowQueueOverlay(true)}
+              >
+                <ListChecks />
+                {tr(`Hàng đợi (${readyMatches.length})`, `Queue (${readyMatches.length})`)}
+              </button>
+              <button
+                type="button"
+                className={s.dedIconBtn}
+                disabled={busy}
+                aria-label={tr('Làm mới', 'Refresh')}
+                onClick={() => void loadBoardData(activePin, false)}
+              >
+                <RotateCw />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div className={s.dedWrap}>
+          {offline && (
+            <p role="status" className={s.warningBanner}>
+              {tr(
+                'Mất kết nối mạng. Đang tự động đồng bộ lại…',
+                'Offline. Retrying sync automatically…'
+              )}
+            </p>
+          )}
+          {err && (
+            <div role="alert" className={s.errorBanner}>
+              <span>{err}</span>
+              <button type="button" onClick={() => setErr('')}>
+                {tr('Đóng', 'Dismiss')}
+              </button>
+            </div>
+          )}
+
+          {showPicker && !payload.board.published && (
+            <section
+              className={s.servicePicker}
+              aria-label={tr('Chọn người giao cầu và nhận cầu', 'Select server and receiver')}
+            >
+              <div className={s.pickerHeader}>
+                <div className={s.pickerTitle}>
+                  <Users />
+                  <strong>
+                    {isDoubles
+                      ? tr(
+                          `Thiết lập giao / nhận cầu (${m.pa}–${m.pb})`,
+                          `Set server & receiver (${m.pa}–${m.pb})`
+                        )
+                      : tr('Chọn người giao cầu trước', 'Select first server')}
+                  </strong>
+                </div>
+                {currentSvc.configuredGameIndex === m.games.length && (
+                  <button
+                    type="button"
+                    className={s.smallInlineBtn}
+                    onClick={() => setPickerOpen(false)}
+                  >
+                    {tr('Thu gọn', 'Collapse')}
+                  </button>
+                )}
+              </div>
+
+              <div className={s.pickerBlock}>
+                <span className={s.pickerLabel}>
+                  {tr('1. Ai GIAO CẦU lượt này?', '1. Who is SERVING?')}
+                </span>
+                {isDoubles ? (
+                  <div className={s.pickerSideGroups}>
+                    <div className={s.pickerTeamGroup}>
+                      <small>{teamA?.name || 'Đội 1'}</small>
+                      <div className={s.chipRow}>
+                        {namesA.map((playerName, idx) => {
+                          const pIdx = idx as PlayerIdx;
+                          const selected = draftServingSide === 'a' && draftServerIdx === pIdx;
+                          return (
+                            <button
+                              key={`srv-a-${pIdx}`}
+                              type="button"
+                              className={s.chipBtn}
+                              aria-pressed={selected}
+                              onClick={() => {
+                                setDraftServingSide('a');
+                                setDraftServerIdx(pIdx);
+                              }}
+                            >
+                              {playerName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className={s.pickerTeamGroup}>
+                      <small>{teamB?.name || 'Đội 2'}</small>
+                      <div className={s.chipRow}>
+                        {namesB.map((playerName, idx) => {
+                          const pIdx = idx as PlayerIdx;
+                          const selected = draftServingSide === 'b' && draftServerIdx === pIdx;
+                          return (
+                            <button
+                              key={`srv-b-${pIdx}`}
+                              type="button"
+                              className={s.chipBtn}
+                              aria-pressed={selected}
+                              onClick={() => {
+                                setDraftServingSide('b');
+                                setDraftServerIdx(pIdx);
+                              }}
+                            >
+                              {playerName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className={s.chipRow}>
+                    {(
+                      [
+                        { side: 'a' as const, label: namesA[0] },
+                        { side: 'b' as const, label: namesB[0] },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={`srv-s-${opt.side}`}
+                        type="button"
+                        className={s.chipBtn}
+                        aria-pressed={draftServingSide === opt.side}
+                        onClick={() => {
+                          setDraftServingSide(opt.side);
+                          setDraftServerIdx(0);
+                          setDraftReceiverIdx(0);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {isDoubles && (
+                <div className={s.pickerBlock}>
+                  <span className={s.pickerLabel}>
+                    {tr(
+                      `2. Ai NHẬN CẦU ở đội đối thủ (${receivingTeamLabel})?`,
+                      `2. Who is RECEIVING (${receivingTeamLabel})?`
+                    )}
+                  </span>
+                  <div className={s.chipRow}>
+                    {receiverPairNames.map((playerName, idx) => {
+                      const pIdx = idx as PlayerIdx;
+                      return (
+                        <button
+                          key={`rcv-${draftServingSide}-${pIdx}`}
+                          type="button"
+                          className={s.chipBtn}
+                          aria-pressed={draftReceiverIdx === pIdx}
+                          onClick={() => setDraftReceiverIdx(pIdx)}
+                        >
+                          {playerName}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className={s.pickerFooter}>
+                <span className={s.pickerPreviewHint}>
+                  {servingTeamLabel}:{' '}
+                  <b>
+                    {draftServingSide === 'a' ? namesA[draftServerIdx] : namesB[draftServerIdx]}
+                  </b>{' '}
+                  {tr('giao → ', 'serves → ')}
+                  <b>{receiverPairNames[isDoubles ? draftReceiverIdx : 0]}</b>{' '}
+                  {tr('nhận', 'receives')}
+                </span>
+                <button
+                  type="button"
+                  className={s.primaryBtn}
+                  onClick={() => {
+                    updateService((prev) =>
+                      configureGameService(prev, {
+                        gameIndex: m.games.length,
+                        servingSide: draftServingSide,
+                        serverIdx: isDoubles ? draftServerIdx : 0,
+                        receiverIdx: isDoubles ? draftReceiverIdx : 0,
+                        pa: m.pa,
+                        pb: m.pb,
+                      })
+                    );
+                    setPickerOpen(false);
+                  }}
+                >
+                  {tr('Áp dụng vị trí đứng', 'Apply court positions')}
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* 2D BADMINTON COURT STANDING DIAGRAM */}
+          <section
+            className={s.courtSection}
+            aria-label={tr('Sơ đồ vị trí đứng trên sân', 'Badminton court standing diagram')}
+          >
+            <div className={s.courtToolbar}>
+              <div className={s.courtEndMeta}>
+                <strong>{topTeamName}</strong>
+                {isDoubles && (
+                  <button
+                    type="button"
+                    className={s.smallInlineBtn}
+                    onClick={() => updateService((prev) => swapTeamBoxes(prev, view.topSide))}
+                  >
+                    <ArrowLeftRight />
+                    {tr('Đổi ô', 'Swap box')}
+                  </button>
+                )}
+              </div>
+
+              <div className={s.courtGlobalBtns}>
+                <button
+                  type="button"
+                  className={s.smallInlineBtn}
+                  onClick={() => setPickerOpen((open) => !open)}
+                >
+                  {tr('Chọn giao / nhận', 'Server / Receiver')}
+                </button>
+                <button
+                  type="button"
+                  className={s.smallInlineBtn}
+                  onClick={() => updateService((prev) => toggleFlippedEnds(prev))}
+                >
+                  <RefreshCw />
+                  {tr('Đảo chiều sân', 'Flip ends')}
+                </button>
+              </div>
+            </div>
+
+            <div className={s.courtSurface}>
+              <div className={s.courtHalfGrid}>
+                {renderCourtCell(view.topLeftCell)}
+                {renderCourtCell(view.topRightCell)}
+              </div>
+
+              <div className={s.netBar}>
+                <span className={s.netLabel}>{tr('LƯỚI', 'NET')}</span>
+                <span className={s.serveCallout}>
+                  <strong>{view.serverName}</strong> (
+                  {en ? view.activeBoxLabelEn : view.activeBoxLabelVi}) {tr('giao → ', 'serves → ')}
+                  <strong>{view.receiverName}</strong> {tr('nhận', 'receives')}
+                </span>
+              </div>
+
+              <div className={s.courtHalfGrid}>
+                {renderCourtCell(view.bottomLeftCell)}
+                {renderCourtCell(view.bottomRightCell)}
+              </div>
+            </div>
+
+            <div className={s.courtToolbarBottom}>
+              <strong>{bottomTeamName}</strong>
+              {isDoubles && (
+                <button
+                  type="button"
+                  className={s.smallInlineBtn}
+                  onClick={() => updateService((prev) => swapTeamBoxes(prev, view.bottomSide))}
+                >
+                  <ArrowLeftRight />
+                  {tr('Đổi ô', 'Swap box')}
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* DEDICATED TOUCH SCORING CONTROLS */}
+          <section
+            className={s.dedScoreSection}
+            aria-label={tr('Bảng ghi điểm trực tiếp', 'Live scoring controls')}
+          >
+            <div className={s.dedRuleHeader}>
+              <div className={s.ruleMetaLeft}>
+                <span>
+                  {cfg.gamesPerMatch} {tr('ván', 'games')} · {cfg.pointsPerGame} {tr('điểm', 'pts')}
+                  {cfg.isSuddenDeath
+                    ? tr(' (chạm thắng)', ' (sudden death)')
+                    : tr(
+                        ` (trần ${cfg.maxCapPoints ?? cfg.pointsPerGame + 9})`,
+                        ` (cap ${cfg.maxCapPoints ?? cfg.pointsPerGame + 9})`
+                      )}
+                </span>
+                {m.games.length > 0 && (
+                  <div className={s.gameHistoryPills}>
+                    {m.games.map((g, idx) => (
+                      <span key={idx} className={s.setScorePill}>
+                        V{idx + 1}: {g.scoreA}–{g.scoreB}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className={s.smallInlineBtn}
+                onClick={() => updateService((prev) => switchServingSide(prev))}
+              >
+                <ArrowLeftRight />
+                {tr('Đổi bên giao', 'Switch serve')}
+              </button>
+            </div>
+
+            <div>
+              {scoreSideRows.map((sideKey) => {
+                const isA = sideKey === 'a';
+                const teamObj = isA ? teamA : teamB;
+                const displayName = teamObj?.name || (isA ? m.left : m.right) || '—';
+                const displayClub = teamObj?.club || '';
+                const pts = isA ? m.pa : m.pb;
+                const sets = isA ? setsA : setsB;
+                const isServing = view.serverSide === sideKey;
+
+                return (
+                  <div
+                    key={sideKey}
+                    className={s.dedScoreRow}
+                    data-serving={isServing ? 'true' : undefined}
+                  >
+                    <div className={s.playerInfo}>
+                      <div className={s.teamRoleRow}>
+                        <strong>{displayName}</strong>
+                        <span
+                          className={s.teamServicePill}
+                          data-serving={isServing ? 'true' : undefined}
+                        >
+                          {isServing
+                            ? tr(`Giao: ${view.serverName}`, `Serving: ${view.serverName}`)
+                            : tr(`Nhận: ${view.receiverName}`, `Receiving: ${view.receiverName}`)}
+                        </span>
+                      </div>
+                      <div className={s.playerSubRow}>
+                        {displayClub && <span>{displayClub}</span>}
+                        {cfg.gamesPerMatch > 1 && (
+                          <span className={s.setsBadge}>
+                            {sets} {tr('ván thắng', 'games won')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className={s.scoreControls}>
+                      <span className={s.bigScore}>{pts}</span>
+                      {!payload.board.published && (
+                        <div className={s.scoreActionPair}>
+                          <button
+                            type="button"
+                            className={s.minusBtn}
+                            disabled={busy || pts <= 0}
+                            aria-label={tr(
+                              `Trừ 1 điểm ${displayName}`,
+                              `Subtract 1 for ${displayName}`
+                            )}
+                            onClick={() =>
+                              void mutateScore(m, {
+                                type: 'unpoint',
+                                data: { id: m.id, version: m.version, side: sideKey },
+                              })
+                            }
+                          >
+                            -1
+                          </button>
+                          <button
+                            type="button"
+                            className={s.plusBtn}
+                            disabled={busy}
+                            aria-label={tr(
+                              `Cộng 1 điểm ${displayName}`,
+                              `Add 1 for ${displayName}`
+                            )}
+                            onClick={() =>
+                              void mutateScore(m, {
+                                type: 'point',
+                                data: { id: m.id, version: m.version, side: sideKey },
+                              })
+                            }
+                          >
+                            +1
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {m.pa === 0 && m.pb === 0 && !payload.board.published && (
+              <div className={s.dedUndoBar}>
+                <button
+                  type="button"
+                  className={s.outlineBtn}
+                  disabled={busy}
+                  onClick={() =>
+                    void mutateScore(m, {
+                      type: 'undo_game',
+                      data: { id: m.id, version: m.version },
+                    })
+                  }
+                >
+                  <Undo2 />
+                  {m.games.length === 0
+                    ? tr('Thu hồi Bắt đầu (trả về chờ đấu)', 'Revert start (back to queue)')
+                    : tr('Hoàn tác điểm chốt ván vừa rồi', 'Undo previous game-winning point')}
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <PublicLayout
@@ -385,6 +1028,28 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
               )}
             </div>
           </div>
+
+          {activeLiveMatch && showQueueOverlay && (
+            <div className={s.resumeLiveBar}>
+              <span>
+                {tr(
+                  `Trận #${activeLiveMatch.number} đang diễn ra trên Sân ${courtNumber}`,
+                  `Match #${activeLiveMatch.number} is live on Court ${courtNumber}`
+                )}
+              </span>
+              <button
+                type="button"
+                className={s.primaryBtn}
+                onClick={() => setShowQueueOverlay(false)}
+              >
+                <Radio />
+                {tr(
+                  `Quay lại chấm điểm Trận #${activeLiveMatch.number}`,
+                  `Return to scoring Match #${activeLiveMatch.number}`
+                )}
+              </button>
+            </div>
+          )}
 
           {offline && payload && (
             <p role="status" className={s.warningBanner}>
@@ -556,172 +1221,7 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
                 </p>
               )}
 
-              {/* 1. LIVE MATCHES ON THIS COURT */}
-              <section className={s.sectionBlock} aria-labelledby="live-heading">
-                <div className={s.sectionHead}>
-                  <h2 id="live-heading">
-                    <Radio />
-                    {tr(`Đang thi đấu trên Sân ${courtNumber}`, `Live on Court ${courtNumber}`)}
-                  </h2>
-                </div>
-
-                {liveMatches.length === 0 ? (
-                  <p className={s.emptyNote}>
-                    {tr(
-                      `Hiện chưa có trận nào đang thi đấu trên Sân ${courtNumber}. Hãy chọn một trận bên dưới và bấm "Bắt đầu trận".`,
-                      `No match is currently live on Court ${courtNumber}. Start a scheduled match below.`
-                    )}
-                  </p>
-                ) : (
-                  liveMatches.map((m) => {
-                    const ev = eventMap.get(m.event);
-                    const teamA = m.a ? teamMap.get(m.a) : undefined;
-                    const teamB = m.b ? teamMap.get(m.b) : undefined;
-                    const cfg = ev
-                      ? rules(ev, m)
-                      : {
-                          gamesPerMatch: 3,
-                          pointsPerGame: 21,
-                          maxCapPoints: 30,
-                          isSuddenDeath: false,
-                        };
-                    const setsA = m.games.filter((g) => g.scoreA > g.scoreB).length;
-                    const setsB = m.games.length - setsA;
-
-                    return (
-                      <article key={m.id} className={s.liveCard}>
-                        {renderMatchHeader(m, tr('Đang thi đấu', 'Live'), true)}
-
-                        <div className={s.ruleRow}>
-                          <span>
-                            {cfg.gamesPerMatch} {tr('ván', 'games')} · {cfg.pointsPerGame}{' '}
-                            {tr('điểm', 'pts')}
-                            {cfg.isSuddenDeath
-                              ? tr(' (chạm thắng)', ' (sudden death)')
-                              : tr(
-                                  ` (trần ${cfg.maxCapPoints ?? cfg.pointsPerGame + 9})`,
-                                  ` (cap ${cfg.maxCapPoints ?? cfg.pointsPerGame + 9})`
-                                )}
-                          </span>
-                          {m.games.length > 0 && (
-                            <div className={s.gameHistoryPills}>
-                              {m.games.map((g, idx) => (
-                                <span key={idx} className={s.setScorePill}>
-                                  V{idx + 1}: {g.scoreA}–{g.scoreB}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className={s.scoreBoardRows}>
-                          {[
-                            {
-                              side: 'a' as const,
-                              name: teamA?.name || m.left || '—',
-                              club: teamA?.club || '',
-                              pts: m.pa,
-                              sets: setsA,
-                            },
-                            {
-                              side: 'b' as const,
-                              name: teamB?.name || m.right || '—',
-                              club: teamB?.club || '',
-                              pts: m.pb,
-                              sets: setsB,
-                            },
-                          ].map((row) => (
-                            <div key={row.side} className={s.scoreRow}>
-                              <div className={s.playerInfo}>
-                                <strong>{row.name}</strong>
-                                <div className={s.playerSubRow}>
-                                  {row.club && <span>{row.club}</span>}
-                                  {cfg.gamesPerMatch > 1 && (
-                                    <span className={s.setsBadge}>
-                                      {row.sets} {tr('ván thắng', 'games won')}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className={s.scoreControls}>
-                                <span className={s.bigScore}>{row.pts}</span>
-                                {!payload.board.published && (
-                                  <div className={s.scoreActionPair}>
-                                    <button
-                                      type="button"
-                                      className={s.minusBtn}
-                                      disabled={busy || row.pts <= 0}
-                                      aria-label={tr(
-                                        `Trừ 1 điểm ${row.name}`,
-                                        `Subtract 1 for ${row.name}`
-                                      )}
-                                      onClick={() =>
-                                        void mutateScore(m, {
-                                          type: 'unpoint',
-                                          data: { id: m.id, version: m.version, side: row.side },
-                                        })
-                                      }
-                                    >
-                                      -1
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className={s.plusBtn}
-                                      disabled={busy}
-                                      aria-label={tr(
-                                        `Cộng 1 điểm ${row.name}`,
-                                        `Add 1 for ${row.name}`
-                                      )}
-                                      onClick={() =>
-                                        void mutateScore(m, {
-                                          type: 'point',
-                                          data: { id: m.id, version: m.version, side: row.side },
-                                        })
-                                      }
-                                    >
-                                      +1
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-
-                        {m.pa === 0 && m.pb === 0 && !payload.board.published && (
-                          <div className={s.undoStageWrap}>
-                            <button
-                              type="button"
-                              className={s.outlineBtn}
-                              disabled={busy}
-                              onClick={() =>
-                                void mutateScore(m, {
-                                  type: 'undo_game',
-                                  data: { id: m.id, version: m.version },
-                                })
-                              }
-                            >
-                              <Undo2 />
-                              {m.games.length === 0
-                                ? tr(
-                                    'Thu hồi Bắt đầu (trả về chờ đấu)',
-                                    'Revert start (back to queue)'
-                                  )
-                                : tr(
-                                    'Hoàn tác điểm chốt ván vừa rồi',
-                                    'Undo previous game-winning point'
-                                  )}
-                            </button>
-                          </div>
-                        )}
-                      </article>
-                    );
-                  })
-                )}
-              </section>
-
-              {/* 2. UPCOMING READY MATCHES ON THIS COURT */}
+              {/* UPCOMING READY MATCHES ON THIS COURT */}
               <section className={s.sectionBlock} aria-labelledby="queue-heading">
                 <div className={s.sectionHead}>
                   <h2 id="queue-heading">
@@ -802,7 +1302,7 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
                 )}
               </section>
 
-              {/* 3. COMPLETED MATCHES ON THIS COURT */}
+              {/* COMPLETED MATCHES ON THIS COURT */}
               <section className={s.sectionBlock} aria-labelledby="done-heading">
                 <div className={s.sectionHead}>
                   <h2 id="done-heading">

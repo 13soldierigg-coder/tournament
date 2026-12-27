@@ -5,6 +5,450 @@
   font-size: 14px;
 }
 
+.dedicatedPage {
+  background: #f6f9f8;
+  min-height: 100dvh;
+  padding-bottom: 32px;
+  font-size: 14px;
+}
+
+.dedTopBar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #071d31;
+  color: #ffffff;
+  border-bottom: 1px solid #0e2e4d;
+}
+
+.dedBarInner {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dedIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dedCourtPill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #00783f;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.dedTitleStack {
+  display: grid;
+  min-width: 0;
+}
+
+.dedTitleStack strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dedTitleStack span {
+  font-size: 12px;
+  color: #cfe0ea;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dedTopActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dedGhostBtn,
+.dedIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dedIconBtn {
+  width: 36px;
+  padding: 0;
+}
+
+.dedGhostBtn:hover,
+.dedIconBtn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.dedWrap {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 14px 14px 0;
+  display: grid;
+  gap: 12px;
+}
+
+.resumeLiveBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: #edf9f2;
+  border: 1px solid #86cfa8;
+  border-radius: 14px;
+  font-weight: 700;
+  color: #184e35;
+  margin-bottom: 16px;
+}
+
+.servicePicker {
+  background: #ffffff;
+  border: 1px solid #dfe6e5;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.pickerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pickerTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.pickerTitle svg {
+  width: 17px;
+  height: 17px;
+  color: var(--green);
+}
+
+.pickerBlock {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #e7edeb;
+}
+
+.pickerLabel {
+  font-size: 12px;
+  font-weight: 800;
+  color: #21384f;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.pickerSideGroups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pickerTeamGroup {
+  display: grid;
+  gap: 6px;
+}
+
+.pickerTeamGroup small {
+  font-size: 12px;
+  font-weight: 700;
+  color: #43576c;
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chipBtn {
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid #c5d3cd;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  flex: 1 1 auto;
+}
+
+.chipBtn[aria-pressed='true'] {
+  background: #071d31;
+  border-color: #071d31;
+  color: #ffffff;
+}
+
+.pickerFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid #e7edeb;
+}
+
+.pickerPreviewHint {
+  font-size: 13px;
+  color: #21384f;
+}
+
+.smallInlineBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #c5d3cd;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.smallInlineBtn svg {
+  width: 13px;
+  height: 13px;
+  color: var(--green);
+}
+
+.smallInlineBtn:hover {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.courtSection {
+  display: grid;
+  gap: 8px;
+}
+
+.courtToolbar,
+.courtToolbarBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.courtEndMeta,
+.courtGlobalBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.courtSurface {
+  background: #f2faf5;
+  border: 2px solid #2b6e4c;
+  display: grid;
+}
+
+.courtHalfGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.courtHalfGrid > :first-child {
+  border-right: 1px solid #8ec2a5;
+}
+
+.courtCell {
+  padding: 10px 12px;
+  min-height: 70px;
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+}
+
+.courtCell[data-role='server'] {
+  background: #dcf4e6;
+}
+
+.courtCell[data-role='receiver'] {
+  background: #edf3f8;
+}
+
+.cellTopLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cellBoxTag {
+  font-size: 12px;
+  font-weight: 700;
+  color: #43576c;
+}
+
+.cellRoleTag {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.cellRoleTag[data-role='server'] {
+  background: #00783f;
+  color: #ffffff;
+}
+
+.cellRoleTag[data-role='receiver'] {
+  background: #071d31;
+  color: #ffffff;
+}
+
+.cellPlayerName {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.netBar {
+  border-top: 2px dashed #1f4f38;
+  border-bottom: 2px dashed #1f4f38;
+  background: #ffffff;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.netLabel {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #184e35;
+}
+
+.serveCallout {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.dedScoreSection {
+  background: #ffffff;
+  border: 2px solid var(--green);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.dedRuleHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: #f6f9f8;
+  border-bottom: 1px solid #e7edeb;
+  font-size: 12px;
+  font-weight: 700;
+  color: #43576c;
+  font-variant-numeric: tabular-nums;
+}
+
+.ruleMetaLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dedScoreRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-bottom: 1px solid #e7edeb;
+}
+
+.dedScoreRow:last-child {
+  border-bottom: 0;
+}
+
+.dedScoreRow[data-serving='true'] {
+  background: #f6fcf8;
+}
+
+.teamRoleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.teamServicePill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #edf3f8;
+  color: #103966;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.teamServicePill[data-serving='true'] {
+  background: #dff7e8;
+  color: #145333;
+}
+
+.dedUndoBar {
+  padding: 12px 14px;
+  background: #f9fbfa;
+  border-top: 1px solid #e7edeb;
+  display: flex;
+  justify-content: flex-end;
+}
+
 .topNav {
   display: flex;
   align-items: center;
@@ -746,6 +1190,19 @@
   }
 
   .undoStageWrap button {
+    width: 100%;
+  }
+
+  .dedScoreRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pickerSideGroups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dedUndoBar button {
     width: 100%;
   }
 }

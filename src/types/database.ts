@@ -877,6 +877,7 @@ export type Database = {
             seed: number | null;
             medal: number | null;
             members: string[];
+            memberNames?: string[];
           }[];
           matches: {
             id: string;

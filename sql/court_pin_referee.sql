@@ -362,8 +362,20 @@ begin
         'medal', te.medal,
         'members', coalesce(
           (
-            select jsonb_agg(em.athlete_id)
+            select jsonb_agg(em.athlete_id order by em.member_order)
             from public.tournament_entry_members em
+            where em.entry_id = te.id
+          ),
+          '[]'::jsonb
+        ),
+        'memberNames', coalesce(
+          (
+            select jsonb_agg(
+              coalesce(nullif(trim(a.display_name), ''), a.full_name)
+              order by em.member_order
+            )
+            from public.tournament_entry_members em
+            join public.athletes a on a.id = em.athlete_id
             where em.entry_id = te.id
           ),
           '[]'::jsonb

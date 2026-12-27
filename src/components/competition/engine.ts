@@ -16,7 +16,12 @@ import {
 } from '@/engine';
 import type { MockEvent } from '@/data/mockTournaments';
 
-export type Team = EngineEntry & { event: string; members: string[]; medal?: number };
+export type Team = EngineEntry & {
+  event: string;
+  members: string[];
+  memberNames?: string[];
+  medal?: number;
+};
 export type Match = {
   id: string;
   event: string;

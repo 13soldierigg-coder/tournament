@@ -368,6 +368,7 @@ export async function loadCourtConsoleData(
       seed: tm.seed || undefined,
       medal: tm.medal || undefined,
       members: tm.members || [],
+      memberNames: tm.memberNames || undefined,
     })),
     matches: (data.matches || []).map((m) => ({
       id: m.id,
