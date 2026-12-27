@@ -257,6 +257,31 @@
     box-shadow 0.15s;
 }
 
+.staticValue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 0;
+  padding: 6px 0 10px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #dfe6e5;
+  border-radius: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.staticValue small {
+  font-size: 12px;
+  font-weight: 600;
+  color: #3d5166;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .input::placeholder {
   color: #53667a;
 }

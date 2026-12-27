@@ -12,6 +12,7 @@ import {
   signInWithCourtPinAsync,
   signOut,
   subscribeToAuthState,
+  type CourtPinLoginResult,
 } from '@/lib/services/authService';
 import { isSupabaseConfigured } from '@/lib/services/tournamentService';
 import { profileFields } from '@/lib/account';
@@ -32,8 +33,14 @@ interface AuthContextType {
   ) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
   loginWithCourtPin: (
     courtNumber: number,
-    pin: string
-  ) => Promise<{ success: boolean; error?: string }>;
+    pin: string,
+    tournamentId?: string
+  ) => Promise<{
+    success: boolean;
+    tournamentSlug?: string;
+    courtNumber?: number;
+    error?: string;
+  }>;
   registerOrganizer: (
     data: RegisterOrganizerData
   ) => Promise<{ success: boolean; error?: string; pendingApproval?: boolean }>;
@@ -177,17 +184,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { success: false, error: res.error || 'Đăng nhập thất bại' };
   }, []);
 
-  const loginWithCourtPinCallback = useCallback(async (courtNumber: number, pin: string) => {
-    const res = isSupabaseConfigured()
-      ? await signInWithCourtPinAsync(courtNumber, pin)
-      : signInWithCourtPin(courtNumber, pin);
-    if (res.success && res.session) {
-      setSession(res.session);
-      setUser(res.session.user);
-      return { success: true, role: res.session.user.role };
-    }
-    return { success: false, error: res.error || 'Mã PIN sân không đúng' };
-  }, []);
+  const loginWithCourtPinCallback = useCallback(
+    async (courtNumber: number, pin: string, tournamentId?: string) => {
+      const res: CourtPinLoginResult = isSupabaseConfigured()
+        ? await signInWithCourtPinAsync(courtNumber, pin, tournamentId)
+        : signInWithCourtPin(courtNumber, pin);
+      if (res.success && res.session) {
+        setSession(res.session);
+        setUser(res.session.user);
+        return {
+          success: true,
+          role: res.session.user.role,
+          tournamentSlug: res.tournamentSlug,
+          courtNumber: res.courtNumber || courtNumber,
+        };
+      }
+      return { success: false, error: res.error || 'Mã PIN sân không đúng' };
+    },
+    []
+  );
 
   const registerOrganizerCallback = useCallback(async (data: RegisterOrganizerData) => {
     const res = await signUpOrganizer(data);

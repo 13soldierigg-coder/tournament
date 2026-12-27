@@ -1,4 +1,5 @@
 import { authMessage, profileFields } from '@/lib/account';
+import { clearAllCourtPinSessions, saveCourtPinSession } from '@/lib/courtPinSession';
 import { UserProfile, UserRole, AuthSession, RegisterOrganizerData } from '@/types/auth';
 import { isSupabaseConfigured } from './tournamentService';
 import { createClient } from '@/lib/supabase/client';
@@ -339,6 +340,18 @@ export async function signUpOrganizer(
   return { success: true, session };
 }
 
+export interface CourtPinLoginResult {
+  success: boolean;
+  session?: AuthSession;
+  error?: string;
+  tournamentId?: string;
+  tournamentSlug?: string;
+  tournamentName?: string;
+  courtNumber?: number;
+  courtsCount?: number;
+  refereeName?: string;
+}
+
 /**
  * Đăng nhập cho Trọng tài qua Mã PIN sân (RPC kết hợp Fallback an toàn)
  */
@@ -346,7 +359,7 @@ export async function signInWithCourtPinAsync(
   courtNumber: number,
   pin: string,
   tournamentId?: string
-): Promise<{ success: boolean; session?: AuthSession; error?: string }> {
+): Promise<CourtPinLoginResult> {
   const trimmedPin = pin.trim();
 
   // 1. Kiểm tra qua Supabase RPC verify_court_pin
@@ -360,23 +373,45 @@ export async function signInWithCourtPinAsync(
       });
 
       if (!error && data?.success) {
+        const resolvedCourt = Number(data.courtNumber || courtNumber);
+        const resolvedRefName = String(data.refereeName || `Trọng Tài Sân ${resolvedCourt}`);
         const refereeUser: UserProfile = {
-          id: `referee_court_${courtNumber}`,
-          email: `court${courtNumber}@referee.badminton.vn`,
-          fullName: data.refereeName || `Trọng Tài Sân ${courtNumber}`,
+          id: `referee_court_${resolvedCourt}`,
+          email: `court${resolvedCourt}@referee.badminton.vn`,
+          fullName: resolvedRefName,
           role: 'referee',
           clubName: data.tournamentName || 'Ban Trọng Tài Điều Hành',
-          assignedCourts: [courtNumber],
+          assignedCourts: [resolvedCourt],
           createdAt: new Date().toISOString(),
         };
+        if (data.tournamentId && data.tournamentSlug) {
+          saveCourtPinSession({
+            tournamentId: String(data.tournamentId),
+            tournamentSlug: String(data.tournamentSlug),
+            tournamentName: String(data.tournamentName || ''),
+            courtNumber: resolvedCourt,
+            courtsCount: data.courtsCount ? Number(data.courtsCount) : undefined,
+            pin: trimmedPin,
+            refereeName: resolvedRefName,
+          });
+        }
         const session = setSession(refereeUser);
-        return { success: true, session };
+        return {
+          success: true,
+          session,
+          tournamentId: data.tournamentId ? String(data.tournamentId) : undefined,
+          tournamentSlug: data.tournamentSlug ? String(data.tournamentSlug) : undefined,
+          tournamentName: data.tournamentName ? String(data.tournamentName) : undefined,
+          courtNumber: resolvedCourt,
+          courtsCount: data.courtsCount ? Number(data.courtsCount) : undefined,
+          refereeName: resolvedRefName,
+        };
       }
       return {
         success: false,
         error: data?.message || error?.message || 'Mã PIN sân không chính xác',
       };
-    } catch (err) {
+    } catch {
       return { success: false, error: 'Không thể kết nối dịch vụ xác thực PIN' };
     }
   }
@@ -435,6 +470,7 @@ export function signInWithCourtPin(
  * Đăng xuất
  */
 export function signOut(): void {
+  clearAllCourtPinSessions();
   if (isSupabaseConfigured()) {
     try {
       createClient()

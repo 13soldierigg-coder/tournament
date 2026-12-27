@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/context/AuthContext';
 import { isDemoAuthEnabled } from '@/lib/services/authService';
+import { getTournaments, isSupabaseConfigured } from '@/lib/services/tournamentService';
+import type { MockTournament } from '@/data/mockTournaments';
 import { useLanguage } from '@/i18n';
 import { PublicLayout } from '@/components/home/PublicLayout';
 import base from '@/components/home/home.module.css';
@@ -38,15 +40,62 @@ function LoginForm() {
   const isEn = locale === 'en';
 
   const isDev = isDemoAuthEnabled();
+  const requestedTab = searchParams.get('tab');
+  const requestedCourt = Number(searchParams.get('court') || 0);
+  const requestedSlug = searchParams.get('slug') || '';
+
   const [activeTab, setActiveTab] = useState<'demo' | 'email' | 'referee'>(
-    isDev ? 'demo' : 'email'
+    requestedTab === 'referee' ? 'referee' : isDev ? 'demo' : 'email'
   );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [courtNumber, setCourtNumber] = useState(1);
+  const [activeTournaments, setActiveTournaments] = useState<MockTournament[]>([]);
+  const [selectedTournamentId, setSelectedTournamentId] = useState('');
+  const [courtNumber, setCourtNumber] = useState(
+    Number.isInteger(requestedCourt) && requestedCourt >= 1 ? requestedCourt : 1
+  );
   const [courtPin, setCourtPin] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getTournaments()
+      .then((list) => {
+        if (!active) return;
+        const supaReady = isSupabaseConfigured();
+        const eligible = list
+          .filter((t) =>
+            ['in_progress', 'registration_closed', 'registration_open'].includes(t.status)
+          )
+          .filter((t) => (!supaReady ? true : !t.id.startsWith('tour-')))
+          .sort((a, b) => {
+            const rank = (st: string) =>
+              st === 'in_progress' ? 0 : st === 'registration_closed' ? 1 : 2;
+            return rank(a.status) - rank(b.status);
+          });
+        setActiveTournaments(eligible);
+        if (eligible.length > 0) {
+          const matched = requestedSlug
+            ? eligible.find((t) => t.slug === requestedSlug)
+            : eligible[0];
+          const chosen = matched || eligible[0];
+          setSelectedTournamentId(chosen.id);
+          const maxC = Math.max(1, chosen.courtsCount || 4);
+          setCourtNumber((prev) => Math.min(Math.max(1, prev), maxC));
+        }
+      })
+      .catch(() => {
+        // Keep manual fallback if tournament list fails to fetch
+      });
+    return () => {
+      active = false;
+    };
+  }, [requestedSlug]);
+
+  const selectedTournament =
+    activeTournaments.find((t) => t.id === selectedTournamentId) || activeTournaments[0];
+  const maxCourtsForPin = Math.max(1, selectedTournament?.courtsCount || 4);
 
   const handleQuickLogin = (role: UserRole) => {
     loginWithRole(role);
@@ -98,11 +147,26 @@ function LoginForm() {
 
   const handleRefereePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanPin = courtPin.trim();
+    if (!/^[0-9]{4,6}$/.test(cleanPin)) {
+      setErrorMessage(
+        isEn ? 'Enter a 4 to 6 digit numeric PIN.' : 'Mã PIN sân phải gồm từ 4 đến 6 chữ số.'
+      );
+      return;
+    }
     setErrorMessage('');
     setIsSubmitting(true);
-    const res = await loginWithCourtPin(courtNumber, courtPin);
+    const res = await loginWithCourtPin(courtNumber, cleanPin, selectedTournament?.id);
     if (res.success) {
-      router.push(`/scoreboard/court/${courtNumber}`);
+      const targetCourt = res.courtNumber || courtNumber;
+      if (res.tournamentSlug) {
+        router.push(
+          '/tournaments/' + encodeURIComponent(res.tournamentSlug) + '/court/' + targetCourt
+        );
+      } else {
+        const previewSlug = selectedTournament?.slug || 'demo-sai-gon-cup-2027';
+        router.push('/preview/' + encodeURIComponent(previewSlug) + '/court/' + targetCourt);
+      }
     } else {
       setIsSubmitting(false);
       setErrorMessage(res.error || (isEn ? 'Invalid court PIN' : 'Mã PIN sân không đúng'));
@@ -376,14 +440,47 @@ function LoginForm() {
 
           {activeTab === 'referee' && (
             <form onSubmit={handleRefereePinSubmit} className={s.formStack}>
-              <div className={s.alertInfo}>
-                <Radio />
-                <span>
-                  {isEn
-                    ? 'Court umpires select the assigned court number and enter the PIN issued by the organizer.'
-                    : 'Trọng tài tại sân chọn đúng số sân và nhập mã PIN do Ban Tổ Chức cấp để bắt đầu chấm điểm trực tiếp.'}
-                </span>
-              </div>
+              <p className={s.demoIntro}>
+                {isEn
+                  ? 'Court umpires select the assigned court number and enter the PIN issued by the organizer.'
+                  : 'Trọng tài tại sân chọn đúng số sân và nhập mã PIN do Ban Tổ Chức cấp để mở bảng chấm điểm trực tiếp.'}
+              </p>
+
+              {activeTournaments.length > 0 && (
+                <div className={s.field}>
+                  <label htmlFor="pin-tournament" className={s.label}>
+                    <Trophy />
+                    {isEn ? 'Tournament' : 'Giải đấu'}
+                  </label>
+                  {activeTournaments.length > 1 ? (
+                    <select
+                      id="pin-tournament"
+                      value={selectedTournament?.id || ''}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setSelectedTournamentId(nextId);
+                        const nextTour = activeTournaments.find((t) => t.id === nextId);
+                        const nextMax = Math.max(1, nextTour?.courtsCount || 4);
+                        setCourtNumber((prev) => Math.min(prev, nextMax));
+                      }}
+                      className={s.select}
+                    >
+                      {activeTournaments.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {isEn ? t.nameEn : t.nameVi}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div id="pin-tournament" className={s.staticValue}>
+                      {isEn ? selectedTournament?.nameEn : selectedTournament?.nameVi}
+                      <small>
+                        {maxCourtsForPin} {isEn ? 'courts' : 'sân thi đấu'}
+                      </small>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className={s.row2}>
                 <div className={s.field}>
@@ -397,7 +494,7 @@ function LoginForm() {
                     onChange={(e) => setCourtNumber(Number(e.target.value))}
                     className={s.select}
                   >
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                    {Array.from({ length: maxCourtsForPin }, (_, idx) => idx + 1).map((n) => (
                       <option key={n} value={n}>
                         {isEn ? `Court ${n}` : `Sân ${n}`}
                       </option>
@@ -413,17 +510,20 @@ function LoginForm() {
                   <input
                     id="court-pin"
                     type="password"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]*"
                     maxLength={6}
                     value={courtPin}
-                    onChange={(e) => setCourtPin(e.target.value)}
-                    placeholder="1234"
+                    onChange={(e) => setCourtPin(e.target.value.replace(/\D+/g, ''))}
+                    placeholder="••••"
                     className={`${s.input} ${s.pinInput}`}
                   />
                 </div>
               </div>
 
               <button type="submit" disabled={isSubmitting} className={s.navyBtn}>
-                <Radio />
+                {isSubmitting ? <Loader2 className="animate-spin" /> : <Radio />}
                 {isEn
                   ? `Open Court ${courtNumber} Scoreboard`
                   : `Mở Bảng Chấm Điểm Sân ${courtNumber}`}

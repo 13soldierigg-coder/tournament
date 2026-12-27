@@ -16,7 +16,7 @@ Tài liệu này hướng dẫn chi tiết toàn bộ quy trình vận hành th�
 | **Chủ giải (Organizer)**      | Tạo/sửa giải của mình, quản lý đăng ký & đối soát VietQR, thêm VĐV thủ công, chia trình ghép cặp, bốc thăm, xếp sân, phân trọng tài và công bố kết quả. | `/login` hoặc đăng ký mới tại `/register/organizer` _(cần hồ sơ trong bảng `organizers`)_ |
 | **Quản trị hệ thống (Admin)** | Toàn quyền hỗ trợ quản trị và đối soát trên các giải đấu (`app_metadata.role = 'admin'`).                                                               | `/login`                                                                                  |
 | **Vận động viên (Athlete)**   | Xem chi tiết giải, tự đăng ký online, lấy mã VietQR giữ chỗ 15 phút, tải ảnh biên lai thanh toán và theo dõi trạng thái hồ sơ.                          | `/login`                                                                                  |
-| **Trọng tài sân (Referee)**   | Chấm điểm trực tiếp `+1` và bấm **Bắt đầu** trên **đúng các sân** được BTC phân công bằng email đã xác minh.                                            | `/login` → vào đường dẫn `/admin/tournaments/{slug}/dispatch`                             |
+| **Trọng tài sân (Referee)**   | Bấm **Bắt đầu**, chấm điểm `+1` / hoàn tác `-1` trực tiếp trên **đúng sân** được BTC cấp **Mã PIN sân** (hoặc gán bằng email đã xác minh).              | `/login` → tab **PIN Sân Trọng Tài** _(hoặc `/tournaments/{slug}/court/{sân}`)_           |
 | **Khán giả / Cổ động viên**   | Xem danh sách VĐV, lịch thi đấu, tỷ số trực tiếp, bảng xếp hạng tổng hợp mà không cần đăng nhập.                                                        | `/`, `/tournaments/{slug}`, `/rankings`, `/scoreboard`                                    |
 
 > [!NOTE]
@@ -24,19 +24,20 @@ Tài liệu này hướng dẫn chi tiết toàn bộ quy trình vận hành th�
 
 ### 1.2. Bản đồ đường dẫn nhanh
 
-| Mục đích                               | Giải thật (Supabase)                                             | Bản thử cục bộ (Local Preview)                             |
-| -------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------- |
-| Quản lý danh sách giải của BTC         | `/admin/tournaments`                                             | —                                                          |
-| Tạo giải đấu mới (4 bước)              | `/admin/tournaments/create`                                      | —                                                          |
-| Chỉnh sửa thông tin & nội dung giải    | `/admin/tournaments/create?edit={slug}`                          | —                                                          |
-| Đối soát biên lai & hồ sơ đăng ký      | `/admin/tournaments/{slug}/registrations`                        | `/preview/demo-sai-gon-cup-2027/registrations`             |
-| Mở thẳng khung **Thêm VĐV thủ công**   | `/admin/tournaments/{slug}/registrations?add=1`                  | `/preview/demo-sai-gon-cup-2027/registrations?add=1`       |
-| Mở thẳng tab **Chia trình & Ghép cặp** | `/admin/tournaments/{slug}/registrations?tab=pairing`            | `/preview/demo-sai-gon-cup-2027/registrations?tab=pairing` |
-| Bốc thăm chia bảng / nhánh & Xếp lịch  | `/admin/tournaments/{slug}/draw`                                 | `/preview/demo-sai-gon-cup-2027/draw`                      |
-| Điều phối sân & Trọng tài chấm điểm    | `/admin/tournaments/{slug}/dispatch`                             | —                                                          |
-| Trang thông tin & đăng ký cho VĐV      | `/tournaments/{slug}` và `/tournaments/{slug}/register`          | `/preview/demo-sai-gon-cup-2027` và `/register`            |
-| Kết quả trực tiếp & BXH câu lạc bộ     | `/tournaments/{slug}/results` và `/rankings`                     | `/preview/demo-sai-gon-cup-2027/results`                   |
-| Lịch sân & Sơ đồ cho VĐV xem ngay      | `/tournaments/{slug}` → tab **Lịch & tỷ số** _(hoặc `/results`)_ | `/preview/demo-sai-gon-cup-2027` → tab **Lịch & tỷ số**    |
+| Mục đích                                | Giải thật (Supabase)                                             | Bản thử cục bộ (Local Preview)                             |
+| --------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------- |
+| Quản lý danh sách giải của BTC          | `/admin/tournaments`                                             | —                                                          |
+| Tạo giải đấu mới (4 bước)               | `/admin/tournaments/create`                                      | —                                                          |
+| Chỉnh sửa thông tin & nội dung giải     | `/admin/tournaments/create?edit={slug}`                          | —                                                          |
+| Đối soát biên lai & hồ sơ đăng ký       | `/admin/tournaments/{slug}/registrations`                        | `/preview/demo-sai-gon-cup-2027/registrations`             |
+| Mở thẳng khung **Thêm VĐV thủ công**    | `/admin/tournaments/{slug}/registrations?add=1`                  | `/preview/demo-sai-gon-cup-2027/registrations?add=1`       |
+| Mở thẳng tab **Chia trình & Ghép cặp**  | `/admin/tournaments/{slug}/registrations?tab=pairing`            | `/preview/demo-sai-gon-cup-2027/registrations?tab=pairing` |
+| Bốc thăm chia bảng / nhánh & Xếp lịch   | `/admin/tournaments/{slug}/draw`                                 | `/preview/demo-sai-gon-cup-2027/draw`                      |
+| Điều phối sân & Trọng tài (BTC / Email) | `/admin/tournaments/{slug}/dispatch`                             | —                                                          |
+| Bảng chấm điểm Trọng tài sân (PIN)      | `/tournaments/{slug}/court/{sân}`                                | `/preview/demo-sai-gon-cup-2027/court/{sân}`               |
+| Trang thông tin & đăng ký cho VĐV       | `/tournaments/{slug}` và `/tournaments/{slug}/register`          | `/preview/demo-sai-gon-cup-2027` và `/register`            |
+| Kết quả trực tiếp & BXH câu lạc bộ      | `/tournaments/{slug}/results` và `/rankings`                     | `/preview/demo-sai-gon-cup-2027/results`                   |
+| Lịch sân & Sơ đồ cho VĐV xem ngay       | `/tournaments/{slug}` → tab **Lịch & tỷ số** _(hoặc `/results`)_ | `/preview/demo-sai-gon-cup-2027` → tab **Lịch & tỷ số**    |
 
 ---
 
@@ -207,9 +208,12 @@ Sau khi chốt danh sách VĐV/đôi, mở `/admin/tournaments/{slug}/draw`:
 2. **Xếp hạt giống & Bốc thăm thử**:
    - Gán số **Hạt giống** liên tiếp từ `1` (hoặc để `Không xếp`).
    - Với thể thức `Vòng bảng → Loại trực tiếp`, chỉnh **Số bảng** phù hợp → bấm **Bốc thăm thử** → kiểm tra cặp đấu dự kiến → bấm **Công bố sơ đồ**.
-3. **Phân công trọng tài theo sân**:
-   - Trong khối **Phân công trọng tài theo sân**, chọn số `Sân`, nhập **Email tài khoản đã xác minh** của trọng tài rồi **Lưu phân công** (bỏ trống email để gỡ phân công).
-   - Chia sẻ đường dẫn `/admin/tournaments/{slug}/dispatch` cho trọng tài đăng nhập.
+3. **Phân công trọng tài & Mã PIN sân (không cần trọng tài tạo tài khoản email)**:
+   - Mở khối **Phân công trọng tài & Mã PIN sân** trên đầu trang `/draw` _(hoặc `/dispatch`)_.
+   - Bấm **Tạo nhanh PIN cho tất cả sân** _(hoặc nhập PIN 4–6 số riêng cho từng `Sân 1..N`, kèm tên trọng tài tùy chọn rồi bấm **Lưu PIN**)_. Toàn bộ PIN được mã hóa bcrypt (`court_pins`).
+   - Bấm **Sao chép tin nhắn gửi Zalo** để gửi trọn bộ **Mã PIN từng sân**, link vào thẳng sân (`/tournaments/{slug}/court/{sân}`) hoặc link đăng nhập chung (`/login?tab=referee&slug={slug}`) cho tổ trọng tài.
+   - Trọng tài mở link trên điện thoại → chọn **Giải**, chọn **Số sân** và nhập **Mã PIN** → vào thẳng bảng chấm điểm di động của riêng sân đó (hiển thị trận **Đang thi đấu**, hàng đợi **Sắp thi đấu** và các trận **Đã kết thúc** trên sân).
+   - _(Tùy chọn)_ Vẫn giữ mục **Gán thêm bằng tài khoản Email đã xác minh** nếu trọng tài đã có tài khoản email trên hệ thống.
 4. **Tự động chia giờ & chia sân (hoặc xếp thủ công từng trận)**:
    - Ngay phía trên danh sách trận, khối **Tự động chia giờ & chia sân** cho phép chọn:
      - **Phạm vi**: **Toàn giải** _(xen kẽ các nội dung để tận dụng tối đa sân trống)_ hoặc **chỉ nội dung đang chọn**.
@@ -220,7 +224,7 @@ Sau khi chốt danh sách VĐV/đôi, mở `/admin/tournaments/{slug}/draw`:
    - Sau khi lưu, **Bảng tổng thể lịch sân & khung giờ** luôn hiển thị cố định bên dưới (lọc được theo _Toàn giải_ hoặc _từng nội dung_, tự cập nhật tỷ số và trạng thái trực tiếp; bấm vào ô trận bất kỳ để cuộn tới thẻ trận tương ứng).
    - Ngay bên dưới là **Sơ đồ thi đấu từng nội dung** gồm các bảng xếp hạng & lịch từng bảng (`Bảng A`, `Bảng B`…), cây nhánh loại trực tiếp (tự dự kiến cặp vòng trong hoặc hiển thị nhánh chính thức) hoặc bảng đối đầu vòng tròn `N × N`.
    - Ngoài ra BTC vẫn có thể chỉnh sửa thủ công **Sân / Giờ / Thời lượng** trên từng trận ở trạng thái `ready`. Hệ thống tự chặn trùng sân và trùng lịch VĐV.
-   - Trọng tài (trên sân được gán) hoặc BTC bấm **Bắt đầu** → cộng điểm `+1` trực tiếp. Tỷ số đồng bộ lên trang công khai `/tournaments/{slug}/results` và bảng điểm `/scoreboard`.
+   - Trọng tài (trên bảng `/tournaments/{slug}/court/{sân}` bằng PIN/Email) hoặc BTC bấm **Bắt đầu** → cộng điểm **`+1`** trực tiếp; nếu bấm nhầm dùng **`-1`** để trừ 1 điểm trong ván hiện tại, **`Thu hồi Bắt đầu`** khi trận còn `0–0`, hoặc **`Hoàn tác điểm cuối`** ở trạng thái vừa chốt ván/trận (khi vòng tiếp theo chưa bắt đầu). Tỷ số đồng bộ lên trang công khai `/tournaments/{slug}/results` và bảng điểm `/scoreboard`.
    - Sau khi tất cả trận vòng bảng hoàn tất ở thể thức `group_knockout`, bấm **Xếp nhánh từ kết quả bảng** để sinh vòng loại trực tiếp.
 5. **Chạy thử bàn trọng tài & Đặt lại trước giờ bốc chính thức** _(nếu muốn diễn tập)_:
    - Trước khi bấm công bố kết quả cuối giải (`completed`), BTC có thể ghép cặp thử, công bố sơ đồ thử, phân sân và vào `/admin/tournaments/{slug}/dispatch` bấm **Bắt đầu** / `+1` điểm để kiểm tra luồng trọng tài.
@@ -258,4 +262,5 @@ Khi khởi tạo hoặc nâng cấp cơ sở dữ liệu Supabase từ đầu, c
 10. [public_tiered_roster.sql](../sql/public_tiered_roster.sql) — RPC `list_public_vt_entries` hiển thị công khai cả VĐV cá nhân đã duyệt ở nội dung chia trình (kèm `entry_kind = 'individual'`, trạng thái chờ ghép cặp và giới tính `gender` để tách cột Nam/Nữ cho `Đôi Nam - Nữ`) lẫn các cặp chính thức trong `tournament_entries` mà không lộ PII hay bậc trình nội bộ.
 11. [public_banner_storage.sql](../sql/public_banner_storage.sql) — bucket công khai `vt-banners` cho ảnh bìa giải đấu thật do BTC tải lên (giới hạn 5 MB, tách biệt hoàn toàn với bucket biên lai riêng tư `vt-receipts`).
 12. [reset_competition_draw.sql](../sql/reset_competition_draw.sql) — RPC `reset_vt_competition_draw` cho phép chủ giải/admin reset toàn bộ bảng đấu, lịch sân và điểm chạy thử (tùy chọn mở khóa ghép cặp chia trình) trước khi công bố kết quả chính thức.
-13. _(Chỉ khi cần tạo cấu trúc `court_pins` / auth trigger local)_: [auth_setup.sql](../sql/auth_setup.sql).
+13. [court_pin_referee.sql](../sql/court_pin_referee.sql) — hardening bảng `court_pins` và bổ sung 5 RPC (`list_tournament_court_pins`, `set_tournament_court_pin`, `verify_court_pin`, `court_pin_get_board`, `vt_court_score`) phục vụ cấp PIN trọng tài theo sân, tải bảng sân di động, chấm điểm `+1` và hoàn tác `-1` / mở lại ván an toàn qua mã hóa `pgcrypto`.
+14. _(Chỉ khi cần tạo auth trigger local)_: [auth_setup.sql](../sql/auth_setup.sql).

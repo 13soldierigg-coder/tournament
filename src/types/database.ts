@@ -798,6 +798,125 @@ export type Database = {
           tournament_status: string;
         };
       };
+      verify_court_pin: {
+        Args: {
+          p_court_number: number;
+          p_pin: string;
+          p_tournament_id?: string | null;
+        };
+        Returns: {
+          success: boolean;
+          code?: string;
+          message?: string;
+          tournamentId?: string;
+          tournamentSlug?: string;
+          tournamentName?: string;
+          courtNumber?: number;
+          courtsCount?: number;
+          refereeName?: string;
+          role?: string;
+        };
+      };
+      list_tournament_court_pins: {
+        Args: {
+          p_tournament: string;
+        };
+        Returns: {
+          courtNumber: number;
+          hasPin: boolean;
+          refereeName: string | null;
+          updatedAt: string | null;
+          assignedEmail: string | null;
+        }[];
+      };
+      set_tournament_court_pin: {
+        Args: {
+          p_tournament: string;
+          p_court_number: number;
+          p_pin: string;
+          p_referee_name?: string | null;
+        };
+        Returns: {
+          success: boolean;
+          hasPin: boolean;
+          courtNumber: number;
+          refereeName?: string | null;
+        };
+      };
+      court_pin_get_board: {
+        Args: {
+          p_slug: string;
+          p_court_number: number;
+          p_pin?: string | null;
+        };
+        Returns: {
+          tournament: {
+            id: string;
+            slug: string;
+            name: string;
+            status: string;
+            startDate: string;
+            endDate: string;
+            courtsCount: number;
+            published: boolean;
+          };
+          authMode: 'manager' | 'email_referee' | 'pin_referee';
+          refereeName: string;
+          events: {
+            id: string;
+            name: string;
+            eventType: string;
+            format: string;
+            stageConfigs: Record<string, unknown> | null;
+          }[];
+          teams: {
+            id: string;
+            event: string;
+            name: string;
+            club: string | null;
+            seed: number | null;
+            medal: number | null;
+            members: string[];
+          }[];
+          matches: {
+            id: string;
+            event: string;
+            stage: 'group' | 'knockout';
+            round: number;
+            position: number;
+            number: number;
+            label: string;
+            a: string | null;
+            b: string | null;
+            left: string | null;
+            right: string | null;
+            winner: string | null;
+            games: { scoreA: number; scoreB: number }[];
+            pa: number;
+            pb: number;
+            version: number;
+            status: 'pending' | 'ready' | 'in_progress' | 'completed';
+            bye: boolean;
+            time: string | null;
+            court: number | null;
+            minutes: number;
+          }[];
+        };
+      };
+      vt_court_score: {
+        Args: {
+          p_match: string;
+          p_version: number;
+          p_action: 'start' | 'point' | 'unpoint' | 'undo_game';
+          p_side?: 'a' | 'b' | null;
+          p_court_number?: number | null;
+          p_pin?: string | null;
+        };
+        Returns: {
+          success: boolean;
+          matchId?: string;
+        };
+      };
       calculate_club_rankings: {
         Args: {
           p_tournament_id?: string | null;

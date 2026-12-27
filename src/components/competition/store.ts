@@ -8,6 +8,12 @@ import {
 } from '@/components/organizer/reconciliation';
 import { isTieredPairingEvent, type CommittedPairItem } from '@/components/organizer/tieredPairing';
 import {
+  listPreviewCourtPins,
+  setPreviewCourtPin,
+  verifyPreviewCourtPin,
+  type CourtPinSlotInfo,
+} from '@/lib/courtPinSession';
+import {
   applyAction,
   applyBatchSchedule,
   applyResetDraw,
@@ -210,6 +216,23 @@ export async function save(t: Details, e: MockEvent, action: Action) {
     localStorage.setItem(key(t), JSON.stringify(updated));
     return updated;
   }
+  if (
+    action.type === 'start' ||
+    action.type === 'point' ||
+    action.type === 'unpoint' ||
+    action.type === 'undo_game'
+  ) {
+    const { error } = await createClient().rpc('vt_court_score', {
+      p_match: action.data.id,
+      p_version: action.data.version,
+      p_action: action.type,
+      p_side: 'side' in action.data ? action.data.side : null,
+      p_court_number: null,
+      p_pin: null,
+    });
+    if (error) throw Error(error.message);
+    return loadBoard(t);
+  }
   const { error } = await createClient().rpc('vt_compete', {
     p_event: e.id,
     p_action: action.type,
@@ -217,6 +240,196 @@ export async function save(t: Details, e: MockEvent, action: Action) {
   });
   if (error) throw Error(error.message);
   return loadBoard(t);
+}
+
+export async function fetchTournamentCourtPins(t: Details): Promise<CourtPinSlotInfo[]> {
+  if (t.sample || isLocal(t)) {
+    return listPreviewCourtPins(t.slug, t.courtsCount || 4);
+  }
+  const { data, error } = await createClient().rpc('list_tournament_court_pins', {
+    p_tournament: t.id,
+  });
+  if (error) throw Error(error.message);
+  return Array.isArray(data) ? (data as CourtPinSlotInfo[]) : [];
+}
+
+export async function saveTournamentCourtPin(
+  t: Details,
+  courtNumber: number,
+  pin: string,
+  refereeName?: string | null
+): Promise<void> {
+  if (t.sample || isLocal(t)) {
+    setPreviewCourtPin(t.slug, courtNumber, pin, refereeName);
+    return;
+  }
+  const { error } = await createClient().rpc('set_tournament_court_pin', {
+    p_tournament: t.id,
+    p_court_number: courtNumber,
+    p_pin: pin,
+    p_referee_name: refereeName?.trim() || null,
+  });
+  if (error) throw Error(error.message);
+}
+
+export interface CourtConsolePayload {
+  tour: Details;
+  board: Board;
+  authMode: 'manager' | 'email_referee' | 'pin_referee';
+  refereeName: string;
+}
+
+export async function loadCourtConsoleData(
+  slug: string,
+  courtNumber: number,
+  pin?: string | null,
+  preview = false
+): Promise<CourtConsolePayload> {
+  if (preview) {
+    const tour = await loadTour(slug, true, true);
+    const maxCourts = tour.courtsCount || 4;
+    if (courtNumber < 1 || courtNumber > maxCourts) {
+      throw Error('INVALID_SCHEDULE');
+    }
+    const cleanPin = (pin || '').trim();
+    if (!cleanPin) {
+      throw Error('PIN_REQUIRED');
+    }
+    const check = verifyPreviewCourtPin(tour.slug, courtNumber, cleanPin);
+    if (!check.valid) {
+      throw Error(check.code === 'PIN_NOT_FOUND' ? 'PIN_REQUIRED' : 'INVALID_PIN');
+    }
+    const board = await loadBoard(tour);
+    return {
+      tour,
+      board,
+      authMode: 'pin_referee',
+      refereeName: check.refereeName || `Trọng Tài Sân ${courtNumber}`,
+    };
+  }
+
+  const { data, error } = await createClient().rpc('court_pin_get_board', {
+    p_slug: slug,
+    p_court_number: courtNumber,
+    p_pin: pin?.trim() || null,
+  });
+  if (error) throw Error(error.message);
+  if (!data) throw Error('NOT_FOUND');
+
+  const tour: Details = {
+    id: data.tournament.id,
+    slug: data.tournament.slug,
+    nameVi: data.tournament.name,
+    nameEn: data.tournament.name,
+    organizerVi: 'Ban Tổ Chức',
+    organizerEn: 'Organizing Committee',
+    status: data.tournament.status as Details['status'],
+    startDate: data.tournament.startDate,
+    endDate: data.tournament.endDate,
+    venueVi: '',
+    venueEn: '',
+    addressVi: '',
+    addressEn: '',
+    courtsCount: data.tournament.courtsCount || 4,
+    contactPhone: '',
+    contactEmail: '',
+    totalPrizePool: 0,
+    descriptionVi: '',
+    descriptionEn: '',
+    regulationsVi: [],
+    regulationsEn: [],
+    prizeStructure: [],
+    events: (data.events || []).map((ev) => {
+      const cfg = (ev.stageConfigs || {}) as Record<string, any>;
+      return {
+        id: ev.id,
+        nameVi: ev.name,
+        nameEn: ev.name,
+        eventType: ev.eventType as MockEvent['eventType'],
+        maxEntries: 64,
+        currentEntries: 0,
+        entryFee: 0,
+        format: (ev.format === 'group' ? 'round_robin' : ev.format) as MockEvent['format'],
+        stageConfigs: {
+          group: cfg.group_scoring,
+          knockout: cfg.knockout_scoring,
+        },
+      };
+    }),
+  };
+
+  const board: Board = {
+    published: Boolean(data.tournament.published),
+    teams: (data.teams || []).map((tm) => ({
+      id: tm.id,
+      event: tm.event,
+      name: tm.name,
+      club: tm.club,
+      seed: tm.seed || undefined,
+      medal: tm.medal || undefined,
+      members: tm.members || [],
+    })),
+    matches: (data.matches || []).map((m) => ({
+      id: m.id,
+      event: m.event,
+      stage: m.stage,
+      round: m.round,
+      position: m.position,
+      number: m.number,
+      group: m.stage === 'group' ? m.label?.split(' ')[1] : undefined,
+      label: m.label || '',
+      a: m.a || undefined,
+      b: m.b || undefined,
+      left: m.left || undefined,
+      right: m.right || undefined,
+      winner: m.winner || undefined,
+      games: m.games || [],
+      pa: m.pa || 0,
+      pb: m.pb || 0,
+      version: m.version,
+      status: m.status,
+      bye: m.bye,
+      time: m.time || undefined,
+      court: m.court || undefined,
+      minutes: m.minutes || 30,
+    })),
+  };
+
+  return {
+    tour,
+    board,
+    authMode: data.authMode,
+    refereeName: data.refereeName,
+  };
+}
+
+export async function mutateCourtMatchScore(opts: {
+  tour: Details;
+  event: MockEvent;
+  action: Extract<Action, { type: 'start' | 'point' | 'unpoint' | 'undo_game' }>;
+  courtNumber: number;
+  pin?: string | null;
+  preview?: boolean;
+}): Promise<Board> {
+  const { tour, event, action, courtNumber, pin, preview } = opts;
+  if (preview || tour.sample || isLocal(tour)) {
+    const updated = applyAction(await loadBoard(tour), event, action);
+    localStorage.setItem(key(tour), JSON.stringify(updated));
+    return updated;
+  }
+
+  const { error } = await createClient().rpc('vt_court_score', {
+    p_match: action.data.id,
+    p_version: action.data.version,
+    p_action: action.type,
+    p_side: 'side' in action.data ? action.data.side : null,
+    p_court_number: courtNumber,
+    p_pin: pin?.trim() || null,
+  });
+  if (error) throw Error(error.message);
+
+  const reloaded = await loadCourtConsoleData(tour.slug, courtNumber, pin, false);
+  return reloaded.board;
 }
 
 export async function saveBatchSchedule(

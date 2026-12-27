@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TournamentView from './TournamentView';
 import type { Board } from '@/components/competition/engine';
 import type { Activity, Details } from './details';
@@ -180,6 +180,10 @@ describe('TournamentView fixtures & diagram integration', () => {
     mocks.board = defaultBoard;
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('shows master schedule matrix, per-event diagram, and clear sidebar CTA to athletes in Lịch & tỷ số', async () => {
     render(<TournamentView />);
 
@@ -205,6 +209,8 @@ describe('TournamentView fixtures & diagram integration', () => {
   });
 
   it('splits approved unpaired Mixed Doubles athletes into VĐV Nam and VĐV Nữ columns and formats deadline DD/MM/YYYY HH:mm', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-26T10:00:00+07:00'));
     mocks.tour = {
       ...defaultTour,
       status: 'registration_open',

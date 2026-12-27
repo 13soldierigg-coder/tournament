@@ -32,8 +32,10 @@ import {
   type Match,
   type Plan,
 } from './engine';
+import { formatVnDateTime } from '@/lib/vnDateTime';
 import type { BatchScheduleItem } from './autoSchedule';
 import AutoSchedulePanel from './AutoSchedulePanel';
+import CourtRefereePanel from './CourtRefereePanel';
 import EventDiagramView from './EventDiagramView';
 import ScheduleMatrixView from './ScheduleMatrixView';
 import { loadBoard, loadTour, resetCompetitionDraw, save, saveBatchSchedule } from './store';
@@ -42,6 +44,12 @@ import s from './competition.module.css';
 
 const errors: Record<string, string> = {
   REFEREE_NOT_FOUND: 'Cần dùng email của tài khoản đã xác minh.',
+  INVALID_PIN_FORMAT: 'Mã PIN sân phải gồm từ 4 đến 6 chữ số.',
+  PIN_REQUIRED: 'Vui lòng nhập mã PIN sân hợp lệ.',
+  INVALID_PIN: 'Mã PIN sân không chính xác.',
+  INVALID_UNDO: 'Không còn điểm nào để hoàn tác ở trạng thái hiện tại.',
+  NEXT_MATCH_STARTED: 'Trận vòng sau đã bắt đầu nên không thể mở lại trận này.',
+  NEXT_STAGE_LOCKED: 'Vòng loại trực tiếp đã được bốc thăm nên không thể mở lại trận vòng bảng.',
   FORBIDDEN: 'Hãy đăng nhập bằng tài khoản quản lý giải này.',
   NOT_FOUND: 'Không tìm thấy giải đấu.',
   BAD_GROUPS: 'Mỗi bảng cần ít nhất hai đội.',
@@ -309,7 +317,7 @@ export default function Competition({ preview = false, viewer = false, dispatch 
                 : m.winner
                   ? tr('Kết thúc', 'Final')
                   : m.time
-                    ? tr('Sân ', 'Court ') + m.court + ' · ' + localTime(m.time).replace('T', ' ')
+                    ? tr('Sân ', 'Court ') + m.court + ' · ' + formatVnDateTime(m.time)
                     : m.status === 'pending'
                       ? tr('Chờ kết quả', 'Pending')
                       : tr('Chưa xếp sân', 'Unscheduled')}
@@ -325,30 +333,66 @@ export default function Competition({ preview = false, viewer = false, dispatch 
               <>
                 <strong>{i ? m.pb : m.pa}</strong>
                 {!viewer && (!referee || assigned.includes(m.court || 0)) && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={tr('Cộng điểm ', 'Point for ') + label}
-                    onClick={() =>
-                      send({
-                        type: 'point',
-                        data: { id: m.id, version: m.version, side: i ? 'b' : 'a' },
-                      })
-                    }
-                  >
-                    +1
-                  </button>
+                  <div className={s.pointBtns}>
+                    <button
+                      type="button"
+                      className={s.undoBtn}
+                      disabled={busy || (i ? m.pb : m.pa) === 0}
+                      aria-label={tr('Trừ 1 điểm ', 'Undo point for ') + label}
+                      onClick={() =>
+                        send({
+                          type: 'unpoint',
+                          data: { id: m.id, version: m.version, side: i ? 'b' : 'a' },
+                        })
+                      }
+                    >
+                      -1
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={tr('Cộng điểm ', 'Point for ') + label}
+                      onClick={() =>
+                        send({
+                          type: 'point',
+                          data: { id: m.id, version: m.version, side: i ? 'b' : 'a' },
+                        })
+                      }
+                    >
+                      +1
+                    </button>
+                  </div>
                 )}
               </>
             )}
           </div>
         ))}
         {playing && (
-          <p>
-            {tr('Sân ', 'Court ')}
-            {m.court} · {config.gamesPerMatch} {tr('ván', 'games')} × {config.pointsPerGame}{' '}
-            {tr('điểm', 'points')}
-          </p>
+          <div className={s.liveFooter}>
+            <p>
+              {tr('Sân ', 'Court ')}
+              {m.court} · {config.gamesPerMatch} {tr('ván', 'games')} × {config.pointsPerGame}{' '}
+              {tr('điểm', 'points')}
+            </p>
+            {m.pa === 0 &&
+              m.pb === 0 &&
+              !viewer &&
+              (!referee || assigned.includes(m.court || 0)) &&
+              !board?.published && (
+                <button
+                  type="button"
+                  className={s.undoStageBtn}
+                  disabled={busy}
+                  onClick={() =>
+                    void send({ type: 'undo_game', data: { id: m.id, version: m.version } })
+                  }
+                >
+                  {m.games.length === 0
+                    ? tr('Thu hồi Bắt đầu', 'Revert Start')
+                    : tr('Hoàn tác điểm chốt ván', 'Undo game-deciding point')}
+                </button>
+              )}
+          </div>
         )}
         {referee && m.status === 'ready' && assigned.includes(m.court || 0) && (
           <button
@@ -514,59 +558,8 @@ export default function Competition({ preview = false, viewer = false, dispatch 
                   {assigned.join(', ')}
                 </p>
               )}
-              {!viewer && !referee && !tour.sample && !isLocal(tour) && !board.published && (
-                <details className={s.panel}>
-                  <summary>{tr('Phân công trọng tài theo sân', 'Assign court referee')}</summary>
-                  <p>
-                    {tr(
-                      'Dùng email đã xác minh. Bỏ trống để gỡ phân công. Gửi cho trọng tài đường dẫn điều hành sau khi lưu.',
-                      'Use a verified account. Leave blank to remove. Share the control link after saving.'
-                    )}
-                  </p>
-                  <form
-                    className={s.schedule}
-                    onSubmit={async (ev) => {
-                      ev.preventDefault();
-                      const f = new FormData(ev.currentTarget);
-                      setBusy(true);
-                      setNotice('');
-                      try {
-                        const { error } = await createClient().rpc('vt_compete', {
-                          p_event: id,
-                          p_action: 'referee',
-                          p_data: { court: Number(f.get('court')), email: f.get('email') },
-                        });
-                        if (error) throw Error(error.message);
-                        setNotice(tr('Đã lưu phân công sân ', 'Saved for court ') + f.get('court'));
-                      } catch (ex) {
-                        handle(ex);
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    <label>
-                      {tr('Sân', 'Court')}
-                      <input
-                        name="court"
-                        type="number"
-                        min="1"
-                        max={tour.courtsCount || 4}
-                        defaultValue="1"
-                        required
-                      />
-                    </label>
-                    <label>
-                      Email
-                      <input type="email" name="email" />
-                    </label>
-                    <button disabled={busy}>{tr('Lưu phân công', 'Save assignment')}</button>
-                    <Link href={admin + '/dispatch'}>
-                      {tr('Đường dẫn điều hành', 'Control link')}
-                    </Link>
-                    <span role="status">{notice}</span>
-                  </form>
-                </details>
+              {!viewer && !referee && !board.published && (
+                <CourtRefereePanel tour={tour} activeEventId={id} preview={preview} en={en} />
               )}
               <nav className={s.tabs}>
                 {tour.events.map((e) => (

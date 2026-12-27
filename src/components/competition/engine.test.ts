@@ -166,4 +166,156 @@ describe('competition lifecycle', () => {
 
     expect(() => applyResetDraw({ ...withBoth, published: true })).toThrow('LOCKED');
   });
+
+  it('supports point undo (-1), cancelling accidental start, game-transition undo, and downstream knockout rollback', () => {
+    const bo3Event: MockEvent = {
+      ...event,
+      format: 'knockout',
+      stageConfigs: {
+        group: { gamesPerMatch: 1, pointsPerGame: 3, isSuddenDeath: true },
+        knockout: { gamesPerMatch: 3, pointsPerGame: 2, isSuddenDeath: true },
+      },
+    };
+    const b = fixture(4);
+    const plan = buildPlan(b, bo3Event, 1, { 0: 1, 1: 2 });
+    let board = applyAction(b, bo3Event, { type: 'draw', data: plan });
+    const [m1, m2, finalMatch] = board.matches;
+
+    // Schedule and start m1
+    board = applyAction(board, bo3Event, {
+      type: 'schedule',
+      data: { id: m1.id, version: 0, time: '2027-01-01T08:00:00+07:00', court: 1, minutes: 30 },
+    });
+    board = applyAction(board, bo3Event, { type: 'start', data: { id: m1.id, version: 1 } });
+    expect(board.matches.find((m) => m.id === m1.id)?.status).toBe('in_progress');
+
+    // Undo accidental start at 0-0 -> returns to 'ready'
+    board = applyAction(board, bo3Event, {
+      type: 'undo_game',
+      data: { id: m1.id, version: 2 },
+    });
+    expect(board.matches.find((m) => m.id === m1.id)?.status).toBe('ready');
+
+    // Start again, score points, undo single point (-1)
+    board = applyAction(board, bo3Event, { type: 'start', data: { id: m1.id, version: 3 } });
+    board = applyAction(board, bo3Event, {
+      type: 'point',
+      data: { id: m1.id, version: 4, side: 'a' },
+    });
+    board = applyAction(board, bo3Event, {
+      type: 'point',
+      data: { id: m1.id, version: 5, side: 'b' },
+    });
+    expect(board.matches.find((m) => m.id === m1.id)?.pa).toBe(1);
+    expect(board.matches.find((m) => m.id === m1.id)?.pb).toBe(1);
+
+    board = applyAction(board, bo3Event, {
+      type: 'unpoint',
+      data: { id: m1.id, version: 6, side: 'b' },
+    });
+    expect(board.matches.find((m) => m.id === m1.id)?.pb).toBe(0);
+    expect(() =>
+      applyAction(board, bo3Event, {
+        type: 'unpoint',
+        data: { id: m1.id, version: 7, side: 'b' },
+      })
+    ).toThrow('INVALID_UNDO');
+
+    // Win Game 1 (2-0) -> resets pa/pb to 0-0 and adds game 1
+    board = applyAction(board, bo3Event, {
+      type: 'point',
+      data: { id: m1.id, version: 7, side: 'a' },
+    });
+    expect(board.matches.find((m) => m.id === m1.id)?.games).toEqual([{ scoreA: 2, scoreB: 0 }]);
+
+    // Undo winning point of Game 1 -> restores 1-0 in_progress
+    board = applyAction(board, bo3Event, {
+      type: 'undo_game',
+      data: { id: m1.id, version: 8 },
+    });
+    const afterUndoG1 = board.matches.find((m) => m.id === m1.id)!;
+    expect(afterUndoG1.games).toEqual([]);
+    expect(afterUndoG1.pa).toBe(1);
+    expect(afterUndoG1.pb).toBe(0);
+
+    // Finish match 2-0 across 2 games so m1 winner advances to Final
+    board = applyAction(board, bo3Event, {
+      type: 'point',
+      data: { id: m1.id, version: afterUndoG1.version, side: 'a' },
+    });
+    board = applyAction(board, bo3Event, {
+      type: 'point',
+      data: { id: m1.id, version: board.matches.find((m) => m.id === m1.id)!.version, side: 'a' },
+    });
+    board = applyAction(board, bo3Event, {
+      type: 'point',
+      data: { id: m1.id, version: board.matches.find((m) => m.id === m1.id)!.version, side: 'a' },
+    });
+    expect(board.matches.find((m) => m.id === m1.id)?.status).toBe('completed');
+    expect(board.matches.find((m) => m.id === finalMatch.id)?.a).toBeTruthy();
+
+    // Undo completed match -> reopens m1 at 1-0 in Game 2 and clears Final slot
+    board = applyAction(board, bo3Event, {
+      type: 'undo_game',
+      data: { id: m1.id, version: board.matches.find((m) => m.id === m1.id)!.version },
+    });
+    expect(board.matches.find((m) => m.id === m1.id)?.status).toBe('in_progress');
+    expect(board.matches.find((m) => m.id === finalMatch.id)?.a).toBeUndefined();
+
+    // Complete both m1 and m2 and start Final -> undoing m1 must fail with NEXT_MATCH_STARTED
+    for (const semi of [m1, m2]) {
+      const cur = board.matches.find((m) => m.id === semi.id)!;
+      if (cur.status === 'ready') {
+        board = applyAction(board, bo3Event, {
+          type: 'schedule',
+          data: {
+            id: cur.id,
+            version: cur.version,
+            time: '2027-01-01T09:00:00+07:00',
+            court: 2,
+            minutes: 30,
+          },
+        });
+        board = applyAction(board, bo3Event, {
+          type: 'start',
+          data: { id: cur.id, version: board.matches.find((m) => m.id === cur.id)!.version },
+        });
+      }
+      while (board.matches.find((m) => m.id === semi.id)!.status !== 'completed') {
+        board = applyAction(board, bo3Event, {
+          type: 'point',
+          data: {
+            id: semi.id,
+            version: board.matches.find((m) => m.id === semi.id)!.version,
+            side: 'a',
+          },
+        });
+      }
+    }
+    const readyFinal = board.matches.find((m) => m.id === finalMatch.id)!;
+    board = applyAction(board, bo3Event, {
+      type: 'schedule',
+      data: {
+        id: readyFinal.id,
+        version: readyFinal.version,
+        time: '2027-01-01T10:00:00+07:00',
+        court: 1,
+        minutes: 30,
+      },
+    });
+    board = applyAction(board, bo3Event, {
+      type: 'start',
+      data: {
+        id: readyFinal.id,
+        version: board.matches.find((m) => m.id === readyFinal.id)!.version,
+      },
+    });
+
+    expect(() =>
+      applyAction(board, bo3Event, {
+        type: 'undo_game',
+        data: { id: m1.id, version: board.matches.find((m) => m.id === m1.id)!.version },
+      })
+    ).toThrow('NEXT_MATCH_STARTED');
+  });
 });

@@ -51,7 +51,9 @@ export type Action =
       data: { id: string; version: number; time: string; court: number; minutes: number };
     }
   | { type: 'start'; data: { id: string; version: number } }
-  | { type: 'point'; data: { id: string; version: number; side: 'a' | 'b' } };
+  | { type: 'point'; data: { id: string; version: number; side: 'a' | 'b' } }
+  | { type: 'unpoint'; data: { id: string; version: number; side: 'a' | 'b' } }
+  | { type: 'undo_game'; data: { id: string; version: number } };
 
 export function tables(board: Board, event: string) {
   const matches = board.matches.filter((m) => m.event === event && m.stage === 'group');
@@ -299,6 +301,68 @@ export function applyAction(prev: Board, event: MockEvent, action: Action): Boar
           if (next.a && next.b) next.status = 'ready';
         }
       }
+    }
+  } else if (action.type === 'unpoint' && m.status === 'in_progress') {
+    if (action.data.side === 'a') {
+      if (m.pa <= 0) throw Error('INVALID_UNDO');
+      m.pa -= 1;
+    } else {
+      if (m.pb <= 0) throw Error('INVALID_UNDO');
+      m.pb -= 1;
+    }
+  } else if (action.type === 'undo_game') {
+    if (m.status === 'in_progress' && m.pa === 0 && m.pb === 0 && m.games.length === 0) {
+      m.status = 'ready';
+    } else if (
+      (m.status === 'in_progress' || m.status === 'completed') &&
+      m.pa === 0 &&
+      m.pb === 0 &&
+      m.games.length > 0
+    ) {
+      if (m.status === 'completed') {
+        if (
+          m.stage === 'group' &&
+          board.matches.some((x) => x.event === event.id && x.stage === 'knockout')
+        ) {
+          throw Error('NEXT_STAGE_LOCKED');
+        }
+        if (m.stage === 'knockout') {
+          const next = board.matches.find(
+            (x) =>
+              x.stage === 'knockout' &&
+              x.event === m.event &&
+              x.round === m.round + 1 &&
+              x.position === Math.floor(m.position / 2)
+          );
+          if (next) {
+            if (next.status !== 'pending' && next.status !== 'ready') {
+              throw Error('NEXT_MATCH_STARTED');
+            }
+            if (board.matches.some((x) => x.status === 'in_progress' && clash(x))) {
+              throw Error('CONFLICT');
+            }
+            next[m.position % 2 ? 'b' : 'a'] = undefined;
+            next.status = 'pending';
+            next.version += 1;
+          } else if (board.matches.some((x) => x.status === 'in_progress' && clash(x))) {
+            throw Error('CONFLICT');
+          }
+        } else if (board.matches.some((x) => x.status === 'in_progress' && clash(x))) {
+          throw Error('CONFLICT');
+        }
+      }
+      const lastGame = m.games.pop()!;
+      if (lastGame.scoreA > lastGame.scoreB) {
+        m.pa = Math.max(0, lastGame.scoreA - 1);
+        m.pb = lastGame.scoreB;
+      } else {
+        m.pa = lastGame.scoreA;
+        m.pb = Math.max(0, lastGame.scoreB - 1);
+      }
+      m.status = 'in_progress';
+      m.winner = undefined;
+    } else {
+      throw Error('INVALID_UNDO');
     }
   } else throw Error('INVALID_ACTION');
   return board;
