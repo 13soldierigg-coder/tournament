@@ -216,6 +216,17 @@ export async function save(t: Details, e: MockEvent, action: Action) {
     localStorage.setItem(key(t), JSON.stringify(updated));
     return updated;
   }
+  if (action.type === 'set_score') {
+    const { error } = await createClient().rpc('vt_set_match_score', {
+      p_match: action.data.id,
+      p_version: action.data.version,
+      p_games: action.data.games,
+      p_court_number: null,
+      p_pin: null,
+    });
+    if (error) throw Error(error.message);
+    return loadBoard(t);
+  }
   if (
     action.type === 'start' ||
     action.type === 'point' ||
@@ -407,7 +418,7 @@ export async function loadCourtConsoleData(
 export async function mutateCourtMatchScore(opts: {
   tour: Details;
   event: MockEvent;
-  action: Extract<Action, { type: 'start' | 'point' | 'unpoint' | 'undo_game' }>;
+  action: Extract<Action, { type: 'start' | 'point' | 'unpoint' | 'undo_game' | 'set_score' }>;
   courtNumber: number;
   pin?: string | null;
   preview?: boolean;
@@ -417,6 +428,19 @@ export async function mutateCourtMatchScore(opts: {
     const updated = applyAction(await loadBoard(tour), event, action);
     localStorage.setItem(key(tour), JSON.stringify(updated));
     return updated;
+  }
+
+  if (action.type === 'set_score') {
+    const { error } = await createClient().rpc('vt_set_match_score', {
+      p_match: action.data.id,
+      p_version: action.data.version,
+      p_games: action.data.games,
+      p_court_number: courtNumber,
+      p_pin: pin?.trim() || null,
+    });
+    if (error) throw Error(error.message);
+    const reloaded = await loadCourtConsoleData(tour.slug, courtNumber, pin, false);
+    return reloaded.board;
   }
 
   const { error } = await createClient().rpc('vt_court_score', {

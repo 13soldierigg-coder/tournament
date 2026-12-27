@@ -1229,6 +1229,27 @@
   color: #103966;
   background: #f8fbfa;
 }
+.matchEditBar {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid #e7edeb;
+}
+.scheduleFold {
+  margin-top: 10px;
+  border-top: 1px solid #e7edeb;
+  padding-top: 10px;
+}
+.scheduleFold summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: #103966;
+}
+.scheduleFold .schedule {
+  border-top: 0;
+  padding-top: 10px;
+}
 .refPanelSummary {
   display: flex;
   align-items: center;

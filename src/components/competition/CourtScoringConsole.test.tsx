@@ -136,4 +136,33 @@ describe('CourtScoringConsole dedicated live view & BWF doubles service tracker'
     fireEvent.click(revertBtn);
     expect(await screen.findByRole('button', { name: 'Bắt đầu trận' })).toBeInTheDocument();
   });
+
+  it('allows direct match score entry from queue, editing completed score, and clearing back to ready', async () => {
+    render(<CourtScoringConsole preview />);
+
+    expect(await screen.findByText('Mở Bảng Chấm Điểm Sân 1')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Mã PIN Sân 1'), { target: { value: '4821' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Vào Sân 1' }));
+
+    expect(await screen.findByText('Hùng / Thanh')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập tỷ số nhanh' }));
+
+    // Enter valid Bo3 2-0 score
+    fireEvent.change(screen.getByLabelText('Điểm Hùng / Thanh Ván 1'), { target: { value: '21' } });
+    fireEvent.change(screen.getByLabelText('Điểm Cường / Danh Ván 1'), { target: { value: '16' } });
+    fireEvent.change(screen.getByLabelText('Điểm Hùng / Thanh Ván 2'), { target: { value: '21' } });
+    fireEvent.change(screen.getByLabelText('Điểm Cường / Danh Ván 2'), { target: { value: '18' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu tỷ số' }));
+
+    // Match moves to Completed with saved scores 21-16 and 21-18
+    expect(await screen.findByText('21–16')).toBeInTheDocument();
+    expect(screen.getByText('21–18')).toBeInTheDocument();
+
+    // Open Edit score and clear match back to ready
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa tỷ số' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa tỷ số' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+
+    expect(await screen.findByRole('button', { name: 'Bắt đầu trận' })).toBeInTheDocument();
+  });
 });

@@ -558,6 +558,49 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.scoreAlert {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fff2f2;
+  border: 1px solid #e5b7b7;
+  color: #9e1c28;
+  font-size: 13px;
+  font-weight: 700;
+}
+.fixtureEditBar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #e7edeb;
+}
+.fixtureEditBar[data-dark='true'] {
+  border-top-color: rgba(255, 255, 255, 0.16);
+}
+.fixtureEditBtn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd8e5;
+  background: #f8fbfa;
+  color: #103966;
+  font-size: 12px;
+  font-weight: 700;
+}
+.fixtureEditBtn:hover:not(:disabled) {
+  border-color: var(--green);
+  color: var(--green);
+}
+.fixtureEditBtn[data-dark='true'] {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+.fixtureEditBtn[data-dark='true']:hover:not(:disabled) {
+  border-color: var(--lime);
+  color: var(--lime);
+}
 .content ol {
   list-style: decimal;
   padding-left: 24px;

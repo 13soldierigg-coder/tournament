@@ -36,6 +36,7 @@ import { formatVnDateTime } from '@/lib/vnDateTime';
 import type { BatchScheduleItem } from './autoSchedule';
 import AutoSchedulePanel from './AutoSchedulePanel';
 import CourtRefereePanel from './CourtRefereePanel';
+import DirectScoreEditor from './DirectScoreEditor';
 import EventDiagramView from './EventDiagramView';
 import ScheduleMatrixView from './ScheduleMatrixView';
 import { loadBoard, loadTour, resetCompetitionDraw, save, saveBatchSchedule } from './store';
@@ -47,6 +48,7 @@ const errors: Record<string, string> = {
   INVALID_PIN_FORMAT: 'Mã PIN sân phải gồm từ 4 đến 6 chữ số.',
   PIN_REQUIRED: 'Vui lòng nhập mã PIN sân hợp lệ.',
   INVALID_PIN: 'Mã PIN sân không chính xác.',
+  INVALID_SCORE: 'Tỷ số không hợp lệ với luật điểm của vòng đấu này.',
   INVALID_UNDO: 'Không còn điểm nào để hoàn tác ở trạng thái hiện tại.',
   NEXT_MATCH_STARTED: 'Trận vòng sau đã bắt đầu nên không thể mở lại trận này.',
   NEXT_STAGE_LOCKED: 'Vòng loại trực tiếp đã được bốc thăm nên không thể mở lại trận vòng bảng.',
@@ -92,6 +94,7 @@ export default function Competition({ preview = false, viewer = false, dispatch 
   const [err, setErr] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [editingScoreId, setEditingScoreId] = useState<string | null>(null);
   const [court, setCourt] = useState('');
   const [search, setSearch] = useState('');
   const [flashMatchId, setFlashMatchId] = useState<string | null>(null);
@@ -170,6 +173,7 @@ export default function Competition({ preview = false, viewer = false, dispatch 
     setGroups(Math.min(event?.groupCount || 2, Math.max(1, Math.floor(teams.length / 2))));
     setConfirm(false);
     setResetOpen(false);
+    setEditingScoreId(null);
     setCourt('');
     setSearch('');
   }, [id, event, teams.length]);
@@ -297,6 +301,15 @@ export default function Competition({ preview = false, viewer = false, dispatch 
     const playing = m.status === 'in_progress';
     const labels = [name(m.a) || m.left || '—', name(m.b) || m.right || '—'];
     const config = rules(event!, m);
+    const canScore =
+      !viewer &&
+      !plan &&
+      !board?.published &&
+      !m.bye &&
+      Boolean(m.a && m.b) &&
+      (!referee || assigned.includes(m.court || 0));
+    const showDirectEditor = canScore && (m.status === 'ready' || editingScoreId === m.id);
+
     return (
       <article
         key={m.id}
@@ -323,151 +336,194 @@ export default function Competition({ preview = false, viewer = false, dispatch 
                       : tr('Chưa xếp sân', 'Unscheduled')}
           </strong>
         </div>
-        {labels.map((label, i) => (
-          <div key={i} className={s.side} data-win={!!m.winner && m.winner === (i ? m.b : m.a)}>
-            <span>{label}</span>
-            {m.games.map((g, j) => (
-              <b key={j}>{i ? g.scoreB : g.scoreA}</b>
+
+        {showDirectEditor ? (
+          <DirectScoreEditor
+            match={m}
+            teamAName={labels[0]}
+            teamBName={labels[1]}
+            config={config}
+            busy={busy}
+            en={en}
+            allowClear={m.status !== 'ready' || m.games.length > 0}
+            onCancel={m.status !== 'ready' ? () => setEditingScoreId(null) : undefined}
+            onSave={async (games) => {
+              await send({
+                type: 'set_score',
+                data: { id: m.id, version: m.version, games },
+              });
+              setEditingScoreId(null);
+            }}
+            extraActions={
+              m.status === 'ready' && m.time ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => send({ type: 'start', data: { id: m.id, version: m.version } })}
+                >
+                  {tr('Chấm từng điểm (+1)', 'Live point (+1)')}
+                </button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            {labels.map((label, i) => (
+              <div key={i} className={s.side} data-win={!!m.winner && m.winner === (i ? m.b : m.a)}>
+                <span>{label}</span>
+                {m.games.map((g, j) => (
+                  <b key={j}>{i ? g.scoreB : g.scoreA}</b>
+                ))}
+                {playing && (
+                  <>
+                    <strong>{i ? m.pb : m.pa}</strong>
+                    {canScore && (
+                      <div className={s.pointBtns}>
+                        <button
+                          type="button"
+                          className={s.undoBtn}
+                          disabled={busy || (i ? m.pb : m.pa) === 0}
+                          aria-label={tr('Trừ 1 điểm ', 'Undo point for ') + label}
+                          onClick={() =>
+                            send({
+                              type: 'unpoint',
+                              data: { id: m.id, version: m.version, side: i ? 'b' : 'a' },
+                            })
+                          }
+                        >
+                          -1
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={tr('Cộng điểm ', 'Point for ') + label}
+                          onClick={() =>
+                            send({
+                              type: 'point',
+                              data: { id: m.id, version: m.version, side: i ? 'b' : 'a' },
+                            })
+                          }
+                        >
+                          +1
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             ))}
             {playing && (
-              <>
-                <strong>{i ? m.pb : m.pa}</strong>
-                {!viewer && (!referee || assigned.includes(m.court || 0)) && (
+              <div className={s.liveFooter}>
+                <p>
+                  {tr('Sân ', 'Court ')}
+                  {m.court} · {config.gamesPerMatch} {tr('ván', 'games')} × {config.pointsPerGame}{' '}
+                  {tr('điểm', 'points')}
+                </p>
+                {canScore && (
                   <div className={s.pointBtns}>
+                    {m.pa === 0 && m.pb === 0 && (
+                      <button
+                        type="button"
+                        className={s.undoStageBtn}
+                        disabled={busy}
+                        onClick={() =>
+                          void send({ type: 'undo_game', data: { id: m.id, version: m.version } })
+                        }
+                      >
+                        {m.games.length === 0
+                          ? tr('Thu hồi Bắt đầu', 'Revert Start')
+                          : tr('Hoàn tác điểm chốt ván', 'Undo game-deciding point')}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className={s.undoBtn}
-                      disabled={busy || (i ? m.pb : m.pa) === 0}
-                      aria-label={tr('Trừ 1 điểm ', 'Undo point for ') + label}
-                      onClick={() =>
-                        send({
-                          type: 'unpoint',
-                          data: { id: m.id, version: m.version, side: i ? 'b' : 'a' },
-                        })
-                      }
-                    >
-                      -1
-                    </button>
-                    <button
-                      type="button"
+                      className={s.undoStageBtn}
                       disabled={busy}
-                      aria-label={tr('Cộng điểm ', 'Point for ') + label}
-                      onClick={() =>
-                        send({
-                          type: 'point',
-                          data: { id: m.id, version: m.version, side: i ? 'b' : 'a' },
-                        })
-                      }
+                      onClick={() => setEditingScoreId(m.id)}
                     >
-                      +1
+                      {tr('Nhập tỷ số kết thúc', 'Enter final score')}
                     </button>
                   </div>
                 )}
-              </>
+              </div>
             )}
-          </div>
-        ))}
-        {playing && (
-          <div className={s.liveFooter}>
-            <p>
-              {tr('Sân ', 'Court ')}
-              {m.court} · {config.gamesPerMatch} {tr('ván', 'games')} × {config.pointsPerGame}{' '}
-              {tr('điểm', 'points')}
-            </p>
-            {m.pa === 0 &&
-              m.pb === 0 &&
-              !viewer &&
-              (!referee || assigned.includes(m.court || 0)) &&
-              !board?.published && (
+            {canScore && Boolean(m.winner) && (
+              <div className={s.matchEditBar}>
                 <button
                   type="button"
                   className={s.undoStageBtn}
                   disabled={busy}
-                  onClick={() =>
-                    void send({ type: 'undo_game', data: { id: m.id, version: m.version } })
-                  }
+                  onClick={() => setEditingScoreId(m.id)}
                 >
-                  {m.games.length === 0
-                    ? tr('Thu hồi Bắt đầu', 'Revert Start')
-                    : tr('Hoàn tác điểm chốt ván', 'Undo game-deciding point')}
+                  {tr('Sửa tỷ số', 'Edit score')}
                 </button>
-              )}
-          </div>
-        )}
-        {referee && m.status === 'ready' && assigned.includes(m.court || 0) && (
-          <button
-            className={s.green}
-            disabled={busy}
-            onClick={() => send({ type: 'start', data: { id: m.id, version: m.version } })}
-          >
-            {tr('Bắt đầu', 'Start')}
-          </button>
-        )}
-        {!viewer && !referee && !plan && m.status === 'ready' && (
-          <form
-            key={m.version}
-            className={s.schedule}
-            onSubmit={(ev) => {
-              ev.preventDefault();
-              const data = new FormData(ev.currentTarget);
-              const time = new Date(String(data.get('date')) + '+07:00').toISOString();
-              void send({
-                type: 'schedule',
-                data: {
-                  id: m.id,
-                  version: m.version,
-                  time,
-                  court: Number(data.get('court')),
-                  minutes: Number(data.get('minutes')),
-                },
-              });
-            }}
-          >
-            <label>
-              {tr('Sân', 'Court')}
-              <input
-                type="number"
-                min={1}
-                max={tour?.courtsCount || 4}
-                name="court"
-                defaultValue={m.court || 1}
-                required
-              />
-            </label>
-            <label>
-              {tr('Giờ Việt Nam', 'Vietnam time')}
-              <input
-                name="date"
-                type="datetime-local"
-                min={tour?.startDate + 'T00:00'}
-                max={tour?.endDate + 'T23:59'}
-                defaultValue={m.time ? localTime(m.time) : tour?.startDate + 'T08:00'}
-                required
-              />
-            </label>
-            <label>
-              {tr('Phút', 'Min')}
-              <input
-                name="minutes"
-                type="number"
-                min={5}
-                max={240}
-                defaultValue={m.minutes}
-                required
-              />
-            </label>
-            <button disabled={busy}>{tr('Lưu lịch', 'Schedule')}</button>
-            {m.time && (
-              <button
-                className={s.green}
-                type="button"
-                disabled={busy}
-                onClick={() => send({ type: 'start', data: { id: m.id, version: m.version } })}
-              >
-                {tr('Bắt đầu', 'Start')}
-              </button>
+              </div>
             )}
-          </form>
+          </>
+        )}
+
+        {!viewer && !referee && !plan && m.status === 'ready' && (
+          <details className={s.scheduleFold} open={!m.time}>
+            <summary>
+              {m.time
+                ? tr('Đổi sân / giờ thi đấu', 'Change court / time')
+                : tr('Xếp sân & giờ thi đấu', 'Assign court & time')}
+            </summary>
+            <form
+              key={m.version}
+              className={s.schedule}
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                const data = new FormData(ev.currentTarget);
+                const time = new Date(String(data.get('date')) + '+07:00').toISOString();
+                void send({
+                  type: 'schedule',
+                  data: {
+                    id: m.id,
+                    version: m.version,
+                    time,
+                    court: Number(data.get('court')),
+                    minutes: Number(data.get('minutes')),
+                  },
+                });
+              }}
+            >
+              <label>
+                {tr('Sân', 'Court')}
+                <input
+                  type="number"
+                  min={1}
+                  max={tour?.courtsCount || 4}
+                  name="court"
+                  defaultValue={m.court || 1}
+                  required
+                />
+              </label>
+              <label>
+                {tr('Giờ Việt Nam', 'Vietnam time')}
+                <input
+                  name="date"
+                  type="datetime-local"
+                  min={tour?.startDate + 'T00:00'}
+                  max={tour?.endDate + 'T23:59'}
+                  defaultValue={m.time ? localTime(m.time) : tour?.startDate + 'T08:00'}
+                  required
+                />
+              </label>
+              <label>
+                {tr('Phút', 'Min')}
+                <input
+                  name="minutes"
+                  type="number"
+                  min={5}
+                  max={240}
+                  defaultValue={m.minutes}
+                  required
+                />
+              </label>
+              <button disabled={busy}>{tr('Lưu lịch', 'Schedule')}</button>
+            </form>
+          </details>
         )}
       </article>
     );

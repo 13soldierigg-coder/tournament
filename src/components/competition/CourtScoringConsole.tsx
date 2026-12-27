@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { PublicLayout } from '@/components/home/PublicLayout';
 import { isDoublesEvent } from '@/components/organizer/manualEntries';
-import { validateGameScore } from '@/engine';
+import { SCORING_PRESETS, validateGameScore } from '@/engine';
 import { useLanguage } from '@/i18n';
 import {
   clearCourtPinSession,
@@ -31,6 +31,7 @@ import {
 } from '@/lib/courtPinSession';
 import { formatVnDateTime } from '@/lib/vnDateTime';
 import { rules, type Action, type Match } from './engine';
+import DirectScoreEditor from './DirectScoreEditor';
 import {
   advanceServiceOnPoint,
   clearMatchServiceState,
@@ -61,6 +62,10 @@ const CONSOLE_ERRORS: Record<string, { vi: string; en: string }> = {
   INVALID_PIN: {
     vi: 'Mã PIN sân không chính xác. Vui lòng nhập lại.',
     en: 'Incorrect court PIN. Please try again.',
+  },
+  INVALID_SCORE: {
+    vi: 'Tỷ số không hợp lệ với luật tính điểm của vòng đấu này.',
+    en: 'Invalid score for this stage scoring rules.',
   },
   INVALID_PIN_FORMAT: {
     vi: 'Mã PIN sân phải gồm từ 4 đến 6 chữ số.',
@@ -129,6 +134,7 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
   const [offline, setOffline] = useState(false);
   const [reopenConfirmId, setReopenConfirmId] = useState<string | null>(null);
   const [showQueueOverlay, setShowQueueOverlay] = useState(false);
+  const [directScoreMatchId, setDirectScoreMatchId] = useState<string | null>(null);
   const [serviceState, setServiceState] = useState<MatchServiceState | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [draftServingSide, setDraftServingSide] = useState<Side>('a');
@@ -351,7 +357,7 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
 
   async function mutateScore(
     m: Match,
-    action: Extract<Action, { type: 'start' | 'point' | 'unpoint' | 'undo_game' }>
+    action: Extract<Action, { type: 'start' | 'point' | 'unpoint' | 'undo_game' | 'set_score' }>
   ) {
     if (!payload || busy || payload.board.published) return;
     const ev = payload.tour.events.find((x) => x.id === m.event);
@@ -378,6 +384,12 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
       setOffline(false);
 
       if (action.type === 'start') {
+        setDirectScoreMatchId(null);
+        setShowQueueOverlay(false);
+      } else if (action.type === 'set_score') {
+        setDirectScoreMatchId(null);
+        clearMatchServiceState(m.id);
+        setServiceState(null);
         setShowQueueOverlay(false);
       } else if (action.type === 'point') {
         const nextPa = action.data.side === 'a' ? m.pa + 1 : m.pa;
@@ -528,9 +540,7 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
     const teamB = m.b ? teamMap.get(m.b) : undefined;
     const namesA = extractPairNames(teamA?.name || m.left || 'Đội A', teamA?.memberNames);
     const namesB = extractPairNames(teamB?.name || m.right || 'Đội B', teamB?.memberNames);
-    const cfg = ev
-      ? rules(ev, m)
-      : { gamesPerMatch: 3, pointsPerGame: 21, maxCapPoints: 30, isSuddenDeath: false };
+    const cfg = ev ? rules(ev, m) : SCORING_PRESETS.bwf_standard_21_30;
     const setsA = m.games.filter((g) => g.scoreA > g.scoreB).length;
     const setsB = m.games.length - setsA;
 
@@ -878,99 +888,133 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
                 )}
               </div>
 
-              <button
-                type="button"
-                className={s.smallInlineBtn}
-                onClick={() => updateService((prev) => switchServingSide(prev))}
-              >
-                <ArrowLeftRight />
-                {tr('Đổi bên giao', 'Switch serve')}
-              </button>
+              <div className={s.dedRuleActions}>
+                <button
+                  type="button"
+                  className={s.smallInlineBtn}
+                  onClick={() => updateService((prev) => switchServingSide(prev))}
+                >
+                  <ArrowLeftRight />
+                  {tr('Đổi bên giao', 'Switch serve')}
+                </button>
+                {!payload.board.published && (
+                  <button
+                    type="button"
+                    className={s.smallInlineBtn}
+                    onClick={() => setDirectScoreMatchId((cur) => (cur === m.id ? null : m.id))}
+                  >
+                    {directScoreMatchId === m.id
+                      ? tr('Chấm +1', 'Point +1')
+                      : tr('Nhập tỷ số', 'Enter score')}
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div>
-              {scoreSideRows.map((sideKey) => {
-                const isA = sideKey === 'a';
-                const teamObj = isA ? teamA : teamB;
-                const displayName = teamObj?.name || (isA ? m.left : m.right) || '—';
-                const displayClub = teamObj?.club || '';
-                const pts = isA ? m.pa : m.pb;
-                const sets = isA ? setsA : setsB;
-                const isServing = view.serverSide === sideKey;
+            {directScoreMatchId === m.id && !payload.board.published ? (
+              <div className={s.directInlineWrap}>
+                <DirectScoreEditor
+                  match={m}
+                  teamAName={teamA?.name || m.left || '—'}
+                  teamBName={teamB?.name || m.right || '—'}
+                  config={cfg}
+                  busy={busy}
+                  en={en}
+                  allowClear={m.games.length > 0 || m.pa > 0 || m.pb > 0}
+                  onCancel={() => setDirectScoreMatchId(null)}
+                  onSave={async (games) => {
+                    await mutateScore(m, {
+                      type: 'set_score',
+                      data: { id: m.id, version: m.version, games },
+                    });
+                  }}
+                />
+              </div>
+            ) : (
+              <div>
+                {scoreSideRows.map((sideKey) => {
+                  const isA = sideKey === 'a';
+                  const teamObj = isA ? teamA : teamB;
+                  const displayName = teamObj?.name || (isA ? m.left : m.right) || '—';
+                  const displayClub = teamObj?.club || '';
+                  const pts = isA ? m.pa : m.pb;
+                  const sets = isA ? setsA : setsB;
+                  const isServing = view.serverSide === sideKey;
 
-                return (
-                  <div
-                    key={sideKey}
-                    className={s.dedScoreRow}
-                    data-serving={isServing ? 'true' : undefined}
-                  >
-                    <div className={s.playerInfo}>
-                      <div className={s.teamRoleRow}>
-                        <strong>{displayName}</strong>
-                        <span
-                          className={s.teamServicePill}
-                          data-serving={isServing ? 'true' : undefined}
-                        >
-                          {isServing
-                            ? tr(`Giao: ${view.serverName}`, `Serving: ${view.serverName}`)
-                            : tr(`Nhận: ${view.receiverName}`, `Receiving: ${view.receiverName}`)}
-                        </span>
-                      </div>
-                      <div className={s.playerSubRow}>
-                        {displayClub && <span>{displayClub}</span>}
-                        {cfg.gamesPerMatch > 1 && (
-                          <span className={s.setsBadge}>
-                            {sets} {tr('ván thắng', 'games won')}
+                  return (
+                    <div
+                      key={sideKey}
+                      className={s.dedScoreRow}
+                      data-serving={isServing ? 'true' : undefined}
+                    >
+                      <div className={s.playerInfo}>
+                        <div className={s.teamRoleRow}>
+                          <strong>{displayName}</strong>
+                          <span
+                            className={s.teamServicePill}
+                            data-serving={isServing ? 'true' : undefined}
+                          >
+                            {isServing
+                              ? tr(`Giao: ${view.serverName}`, `Serving: ${view.serverName}`)
+                              : tr(`Nhận: ${view.receiverName}`, `Receiving: ${view.receiverName}`)}
                           </span>
+                        </div>
+                        <div className={s.playerSubRow}>
+                          {displayClub && <span>{displayClub}</span>}
+                          {cfg.gamesPerMatch > 1 && (
+                            <span className={s.setsBadge}>
+                              {sets} {tr('ván thắng', 'games won')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className={s.scoreControls}>
+                        <span className={s.bigScore}>{pts}</span>
+                        {!payload.board.published && (
+                          <div className={s.scoreActionPair}>
+                            <button
+                              type="button"
+                              className={s.minusBtn}
+                              disabled={busy || pts <= 0}
+                              aria-label={tr(
+                                `Trừ 1 điểm ${displayName}`,
+                                `Subtract 1 for ${displayName}`
+                              )}
+                              onClick={() =>
+                                void mutateScore(m, {
+                                  type: 'unpoint',
+                                  data: { id: m.id, version: m.version, side: sideKey },
+                                })
+                              }
+                            >
+                              -1
+                            </button>
+                            <button
+                              type="button"
+                              className={s.plusBtn}
+                              disabled={busy}
+                              aria-label={tr(
+                                `Cộng 1 điểm ${displayName}`,
+                                `Add 1 for ${displayName}`
+                              )}
+                              onClick={() =>
+                                void mutateScore(m, {
+                                  type: 'point',
+                                  data: { id: m.id, version: m.version, side: sideKey },
+                                })
+                              }
+                            >
+                              +1
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
-
-                    <div className={s.scoreControls}>
-                      <span className={s.bigScore}>{pts}</span>
-                      {!payload.board.published && (
-                        <div className={s.scoreActionPair}>
-                          <button
-                            type="button"
-                            className={s.minusBtn}
-                            disabled={busy || pts <= 0}
-                            aria-label={tr(
-                              `Trừ 1 điểm ${displayName}`,
-                              `Subtract 1 for ${displayName}`
-                            )}
-                            onClick={() =>
-                              void mutateScore(m, {
-                                type: 'unpoint',
-                                data: { id: m.id, version: m.version, side: sideKey },
-                              })
-                            }
-                          >
-                            -1
-                          </button>
-                          <button
-                            type="button"
-                            className={s.plusBtn}
-                            disabled={busy}
-                            aria-label={tr(
-                              `Cộng 1 điểm ${displayName}`,
-                              `Add 1 for ${displayName}`
-                            )}
-                            onClick={() =>
-                              void mutateScore(m, {
-                                type: 'point',
-                                data: { id: m.id, version: m.version, side: sideKey },
-                              })
-                            }
-                          >
-                            +1
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
 
             {m.pa === 0 && m.pb === 0 && !payload.board.published && (
               <div className={s.dedUndoBar}>
@@ -1240,60 +1284,93 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
                 ) : (
                   <div className={s.queueGrid}>
                     {readyMatches.map((m) => {
+                      const ev = eventMap.get(m.event);
                       const teamA = m.a ? teamMap.get(m.a) : undefined;
                       const teamB = m.b ? teamMap.get(m.b) : undefined;
                       const blockedByLive = liveMatches.length > 0;
                       const missingTime = !m.time;
+                      const cfg = ev ? rules(ev, m) : SCORING_PRESETS.bwf_standard_21_30;
+                      const directOpen = directScoreMatchId === m.id;
 
                       return (
                         <article key={m.id} className={s.queueCard}>
                           {renderMatchHeader(m, tr('Sẵn sàng', 'Ready'))}
 
-                          <div className={s.matchupBlock}>
-                            <div className={s.teamLine}>
-                              <strong>{teamA?.name || m.left || '—'}</strong>
-                              {teamA?.club && <span>{teamA.club}</span>}
-                            </div>
-                            <span className={s.vsText}>vs</span>
-                            <div className={s.teamLine}>
-                              <strong>{teamB?.name || m.right || '—'}</strong>
-                              {teamB?.club && <span>{teamB.club}</span>}
-                            </div>
-                          </div>
+                          {directOpen && !payload.board.published ? (
+                            <DirectScoreEditor
+                              match={m}
+                              teamAName={teamA?.name || m.left || '—'}
+                              teamBName={teamB?.name || m.right || '—'}
+                              config={cfg}
+                              busy={busy}
+                              en={en}
+                              onCancel={() => setDirectScoreMatchId(null)}
+                              onSave={async (games) => {
+                                await mutateScore(m, {
+                                  type: 'set_score',
+                                  data: { id: m.id, version: m.version, games },
+                                });
+                              }}
+                            />
+                          ) : (
+                            <>
+                              <div className={s.matchupBlock}>
+                                <div className={s.teamLine}>
+                                  <strong>{teamA?.name || m.left || '—'}</strong>
+                                  {teamA?.club && <span>{teamA.club}</span>}
+                                </div>
+                                <span className={s.vsText}>vs</span>
+                                <div className={s.teamLine}>
+                                  <strong>{teamB?.name || m.right || '—'}</strong>
+                                  {teamB?.club && <span>{teamB.club}</span>}
+                                </div>
+                              </div>
 
-                          {!payload.board.published && (
-                            <div className={s.queueActions}>
-                              <button
-                                type="button"
-                                className={s.primaryBtn}
-                                disabled={busy || blockedByLive || missingTime}
-                                onClick={() =>
-                                  void mutateScore(m, {
-                                    type: 'start',
-                                    data: { id: m.id, version: m.version },
-                                  })
-                                }
-                              >
-                                <Play />
-                                {tr('Bắt đầu trận', 'Start match')}
-                              </button>
-                              {blockedByLive && (
-                                <span className={s.queueHint}>
-                                  {tr(
-                                    'Hoàn tất trận đang đấu trên sân này trước khi bắt đầu trận mới.',
-                                    'Finish the active match on this court first.'
+                              {!payload.board.published && (
+                                <div className={s.queueActions}>
+                                  <div className={s.queueBtnRow}>
+                                    <button
+                                      type="button"
+                                      className={s.primaryBtn}
+                                      disabled={busy || blockedByLive || missingTime}
+                                      onClick={() =>
+                                        void mutateScore(m, {
+                                          type: 'start',
+                                          data: { id: m.id, version: m.version },
+                                        })
+                                      }
+                                    >
+                                      <Play />
+                                      {tr('Bắt đầu trận', 'Start match')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={s.outlineBtn}
+                                      disabled={busy}
+                                      onClick={() => setDirectScoreMatchId(m.id)}
+                                    >
+                                      {tr('Nhập tỷ số nhanh', 'Enter score')}
+                                    </button>
+                                  </div>
+                                  {blockedByLive && (
+                                    <span className={s.queueHint}>
+                                      {tr(
+                                        'Hoàn tất trận đang đấu trên sân này trước khi bắt đầu trận mới.',
+                                        'Finish the active match on this court first.'
+                                      )}
+                                    </span>
                                   )}
-                                </span>
-                              )}
-                              {!blockedByLive && missingTime && (
-                                <span className={s.queueHint}>
-                                  {tr(
-                                    'Trận chưa được BTC xếp khung giờ thi đấu.',
-                                    'Waiting for organizer to set match start time.'
+                                  {!blockedByLive && missingTime && (
+                                    <span className={s.queueHint}>
+                                      {tr(
+                                        'Trận chưa được BTC xếp khung giờ thi đấu.',
+                                        'Waiting for organizer to set match start time.'
+                                      )}
+                                    </span>
                                   )}
-                                </span>
+                                </div>
                               )}
-                            </div>
+                            </>
                           )}
                         </article>
                       );
@@ -1321,86 +1398,122 @@ export default function CourtScoringConsole({ preview = false }: { preview?: boo
                 ) : (
                   <div className={s.doneList}>
                     {completedMatches.map((m, idx) => {
+                      const ev = eventMap.get(m.event);
                       const teamA = m.a ? teamMap.get(m.a) : undefined;
                       const teamB = m.b ? teamMap.get(m.b) : undefined;
+                      const cfg = ev ? rules(ev, m) : SCORING_PRESETS.bwf_standard_21_30;
                       const canReopen =
                         idx === 0 &&
                         !payload.board.published &&
                         liveMatches.length === 0 &&
                         m.games.length > 0;
                       const confirming = reopenConfirmId === m.id;
+                      const directOpen = directScoreMatchId === m.id;
 
                       return (
                         <article key={m.id} className={s.doneCard}>
                           {renderMatchHeader(m, tr('Kết thúc', 'Final'))}
 
-                          <div className={s.doneBody}>
-                            <div className={s.doneTeams}>
-                              <span data-win={m.winner === m.a ? 'true' : undefined}>
-                                {teamA?.name || '—'}
-                              </span>
-                              <span className={s.doneVs}>·</span>
-                              <span data-win={m.winner === m.b ? 'true' : undefined}>
-                                {teamB?.name || '—'}
-                              </span>
-                            </div>
-
-                            <div className={s.gameHistoryPills}>
-                              {m.games.map((g, gIdx) => (
-                                <span key={gIdx} className={s.setScorePill}>
-                                  {g.scoreA}–{g.scoreB}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-
-                          {canReopen && (
-                            <div className={s.reopenBar}>
-                              {!confirming ? (
-                                <button
-                                  type="button"
-                                  className={s.outlineBtn}
-                                  disabled={busy}
-                                  onClick={() => setReopenConfirmId(m.id)}
-                                >
-                                  <RotateCcw />
-                                  {tr(
-                                    'Hoàn tác điểm cuối (mở lại trận)',
-                                    'Undo match point (reopen)'
-                                  )}
-                                </button>
-                              ) : (
-                                <div className={s.confirmReopenRow}>
-                                  <span>
-                                    {tr(
-                                      'Mở lại trận này và trừ 1 điểm cuối vừa bấm?',
-                                      'Reopen this match and revert the final point?'
-                                    )}
+                          {directOpen && !payload.board.published ? (
+                            <DirectScoreEditor
+                              match={m}
+                              teamAName={teamA?.name || '—'}
+                              teamBName={teamB?.name || '—'}
+                              config={cfg}
+                              busy={busy}
+                              en={en}
+                              allowClear
+                              onCancel={() => setDirectScoreMatchId(null)}
+                              onSave={async (games) => {
+                                await mutateScore(m, {
+                                  type: 'set_score',
+                                  data: { id: m.id, version: m.version, games },
+                                });
+                              }}
+                            />
+                          ) : (
+                            <>
+                              <div className={s.doneBody}>
+                                <div className={s.doneTeams}>
+                                  <span data-win={m.winner === m.a ? 'true' : undefined}>
+                                    {teamA?.name || '—'}
                                   </span>
-                                  <button
-                                    type="button"
-                                    className={s.dangerBtn}
-                                    disabled={busy}
-                                    onClick={() =>
-                                      void mutateScore(m, {
-                                        type: 'undo_game',
-                                        data: { id: m.id, version: m.version },
-                                      })
-                                    }
-                                  >
-                                    {tr('Xác nhận mở lại', 'Confirm reopen')}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={s.outlineBtn}
-                                    disabled={busy}
-                                    onClick={() => setReopenConfirmId(null)}
-                                  >
-                                    {tr('Hủy', 'Cancel')}
-                                  </button>
+                                  <span className={s.doneVs}>·</span>
+                                  <span data-win={m.winner === m.b ? 'true' : undefined}>
+                                    {teamB?.name || '—'}
+                                  </span>
+                                </div>
+
+                                <div className={s.gameHistoryPills}>
+                                  {m.games.map((g, gIdx) => (
+                                    <span key={gIdx} className={s.setScorePill}>
+                                      {g.scoreA}–{g.scoreB}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {!payload.board.published && (
+                                <div className={s.reopenBar}>
+                                  {!confirming ? (
+                                    <div className={s.queueBtnRow}>
+                                      <button
+                                        type="button"
+                                        className={s.outlineBtn}
+                                        disabled={busy}
+                                        onClick={() => setDirectScoreMatchId(m.id)}
+                                      >
+                                        {tr('Sửa tỷ số', 'Edit score')}
+                                      </button>
+                                      {canReopen && (
+                                        <button
+                                          type="button"
+                                          className={s.outlineBtn}
+                                          disabled={busy}
+                                          onClick={() => setReopenConfirmId(m.id)}
+                                        >
+                                          <RotateCcw />
+                                          {tr(
+                                            'Hoàn tác điểm cuối (mở lại trận)',
+                                            'Undo match point (reopen)'
+                                          )}
+                                        </button>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className={s.confirmReopenRow}>
+                                      <span>
+                                        {tr(
+                                          'Mở lại trận này và trừ 1 điểm cuối vừa bấm?',
+                                          'Reopen this match and revert the final point?'
+                                        )}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className={s.dangerBtn}
+                                        disabled={busy}
+                                        onClick={() =>
+                                          void mutateScore(m, {
+                                            type: 'undo_game',
+                                            data: { id: m.id, version: m.version },
+                                          })
+                                        }
+                                      >
+                                        {tr('Xác nhận mở lại', 'Confirm reopen')}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={s.outlineBtn}
+                                        disabled={busy}
+                                        onClick={() => setReopenConfirmId(null)}
+                                      >
+                                        {tr('Hủy', 'Cancel')}
+                                      </button>
+                                    </div>
+                                  )}
                                 </div>
                               )}
-                            </div>
+                            </>
                           )}
                         </article>
                       );

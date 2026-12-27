@@ -318,4 +318,78 @@ describe('competition lifecycle', () => {
       })
     ).toThrow('NEXT_MATCH_STARTED');
   });
+
+  it('allows setting, editing, and clearing match scores directly with bracket sync', () => {
+    const bo3Event: MockEvent = {
+      ...event,
+      format: 'knockout',
+      stageConfigs: {
+        group: { gamesPerMatch: 1, pointsPerGame: 21, isSuddenDeath: true },
+        knockout: { gamesPerMatch: 3, pointsPerGame: 21, maxCapPoints: 30, isSuddenDeath: false },
+      },
+    };
+    const b = fixture(4);
+    let board = applyAction(b, bo3Event, {
+      type: 'draw',
+      data: buildPlan(b, bo3Event, 1, { 0: 1, 1: 2 }),
+    });
+    const [m1, m2, finalMatch] = board.matches;
+
+    // Directly set final score on unscheduled ready match -> completes m1 & fills Final slot
+    board = applyAction(board, bo3Event, {
+      type: 'set_score',
+      data: {
+        id: m1.id,
+        version: m1.version,
+        games: [
+          { scoreA: 21, scoreB: 18 },
+          { scoreA: 21, scoreB: 15 },
+        ],
+      },
+    });
+    const done1 = board.matches.find((m) => m.id === m1.id)!;
+    expect(done1.status).toBe('completed');
+    expect(done1.winner).toBe(m1.a);
+    expect(board.matches.find((m) => m.id === finalMatch.id)?.a).toBe(m1.a);
+
+    // Edit score to flip winner -> updates Final slot cleanly while Final is still pending
+    board = applyAction(board, bo3Event, {
+      type: 'set_score',
+      data: {
+        id: m1.id,
+        version: done1.version,
+        games: [
+          { scoreA: 15, scoreB: 21 },
+          { scoreA: 18, scoreB: 21 },
+        ],
+      },
+    });
+    expect(board.matches.find((m) => m.id === m1.id)?.winner).toBe(m1.b);
+    expect(board.matches.find((m) => m.id === finalMatch.id)?.a).toBe(m1.b);
+
+    // Reject invalid score
+    expect(() =>
+      applyAction(board, bo3Event, {
+        type: 'set_score',
+        data: {
+          id: m2.id,
+          version: m2.version,
+          games: [{ scoreA: 15, scoreB: 12 }],
+        },
+      })
+    ).toThrow('INVALID_SCORE');
+
+    // Clear score back to ready -> clears Final slot
+    board = applyAction(board, bo3Event, {
+      type: 'set_score',
+      data: {
+        id: m1.id,
+        version: board.matches.find((m) => m.id === m1.id)!.version,
+        games: [],
+      },
+    });
+    expect(board.matches.find((m) => m.id === m1.id)?.status).toBe('ready');
+    expect(board.matches.find((m) => m.id === m1.id)?.winner).toBeUndefined();
+    expect(board.matches.find((m) => m.id === finalMatch.id)?.a).toBeUndefined();
+  });
 });

@@ -58,7 +58,8 @@ export type Action =
   | { type: 'start'; data: { id: string; version: number } }
   | { type: 'point'; data: { id: string; version: number; side: 'a' | 'b' } }
   | { type: 'unpoint'; data: { id: string; version: number; side: 'a' | 'b' } }
-  | { type: 'undo_game'; data: { id: string; version: number } };
+  | { type: 'undo_game'; data: { id: string; version: number } }
+  | { type: 'set_score'; data: { id: string; version: number; games: GameScore[] } };
 
 export function tables(board: Board, event: string) {
   const matches = board.matches.filter((m) => m.event === event && m.stage === 'group');
@@ -368,6 +369,87 @@ export function applyAction(prev: Board, event: MockEvent, action: Action): Boar
       m.winner = undefined;
     } else {
       throw Error('INVALID_UNDO');
+    }
+  } else if (action.type === 'set_score') {
+    if (!m.a || !m.b || m.bye) throw Error('INVALID_MATCH');
+    const games = action.data.games;
+    if (games.length === 0) {
+      if (
+        m.stage === 'group' &&
+        board.matches.some((x) => x.event === event.id && x.stage === 'knockout')
+      ) {
+        throw Error('NEXT_STAGE_LOCKED');
+      }
+      if (m.stage === 'knockout') {
+        const next = board.matches.find(
+          (x) =>
+            x.stage === 'knockout' &&
+            x.event === m.event &&
+            x.round === m.round + 1 &&
+            x.position === Math.floor(m.position / 2)
+        );
+        if (next) {
+          if (next.status !== 'pending' && next.status !== 'ready') {
+            throw Error('NEXT_MATCH_STARTED');
+          }
+          next[m.position % 2 ? 'b' : 'a'] = undefined;
+          next.status = 'pending';
+          next.version += 1;
+        }
+      }
+      m.games = [];
+      m.pa = 0;
+      m.pb = 0;
+      m.status = 'ready';
+      m.winner = undefined;
+    } else {
+      const config = rules(event, m);
+      const setsNeeded = Math.floor(config.gamesPerMatch / 2) + 1;
+      let sa = 0;
+      let sb = 0;
+      const cleanGames: GameScore[] = [];
+      for (const g of games) {
+        if (sa >= setsNeeded || sb >= setsNeeded) throw Error('INVALID_SCORE');
+        const check = validateGameScore(g.scoreA, g.scoreB, config);
+        if (!check.valid || !check.winner) throw Error('INVALID_SCORE');
+        if (check.winner === 'A') sa += 1;
+        else sb += 1;
+        cleanGames.push({ scoreA: g.scoreA, scoreB: g.scoreB });
+      }
+      if (sa < setsNeeded && sb < setsNeeded) throw Error('INVALID_SCORE');
+      const newWinner = sa > sb ? m.a : m.b;
+      if (
+        m.status === 'completed' &&
+        m.winner !== newWinner &&
+        m.stage === 'group' &&
+        board.matches.some((x) => x.event === event.id && x.stage === 'knockout')
+      ) {
+        throw Error('NEXT_STAGE_LOCKED');
+      }
+      if (m.stage === 'knockout') {
+        const next = board.matches.find(
+          (x) =>
+            x.stage === 'knockout' &&
+            x.event === m.event &&
+            x.round === m.round + 1 &&
+            x.position === Math.floor(m.position / 2)
+        );
+        if (next) {
+          if (m.winner !== newWinner && next.status !== 'pending' && next.status !== 'ready') {
+            throw Error('NEXT_MATCH_STARTED');
+          }
+          if (next.status === 'pending' || next.status === 'ready') {
+            next[m.position % 2 ? 'b' : 'a'] = newWinner;
+            next.version += 1;
+            if (next.a && next.b) next.status = 'ready';
+          }
+        }
+      }
+      m.games = cleanGames;
+      m.pa = 0;
+      m.pb = 0;
+      m.status = 'completed';
+      m.winner = newWinner;
     }
   } else throw Error('INVALID_ACTION');
   return board;

@@ -449,6 +449,28 @@
   justify-content: flex-end;
 }
 
+.dedRuleActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.directInlineWrap {
+  padding: 4px 14px 14px;
+}
+
+.queueBtnRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.queueBtnRow > button {
+  flex: 1 1 auto;
+}
+
 .topNav {
   display: flex;
   align-items: center;

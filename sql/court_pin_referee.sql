@@ -802,6 +802,324 @@ begin
   return jsonb_build_object('success', true, 'matchId', m.id);
 end $$;
 
+-- 6. Direct match score entry, editing, and clearing from Schedule & Scores
+create or replace function public.vt_set_match_score(
+  p_match uuid,
+  p_version int,
+  p_games jsonb,
+  p_court_number int default null,
+  p_pin text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_event_id uuid;
+  e public.tournament_events;
+  t public.tournaments;
+  m public.tournament_matches;
+  later public.tournament_matches;
+  v_is_manager boolean;
+  v_is_email_ref boolean;
+  v_is_pin_ref boolean;
+  v_pin text := nullif(trim(coalesce(p_pin, '')), '');
+  cfg jsonb;
+  max_games int;
+  needed int;
+  target int;
+  cap int;
+  is_sd boolean;
+  sa int := 0;
+  sb int := 0;
+  ga int;
+  gb int;
+  hi int;
+  lo int;
+  diff int;
+  item jsonb;
+  v_clean_games jsonb := '[]'::jsonb;
+  w uuid;
+  v_score_text text;
+begin
+  select tm.event_id into v_event_id
+  from public.tournament_matches tm
+  where tm.id = p_match;
+
+  if not found then
+    raise exception 'INVALID_MATCH';
+  end if;
+
+  select * into strict e
+  from public.tournament_events
+  where id = v_event_id
+  for update;
+
+  select * into strict t
+  from public.tournaments
+  where id = e.tournament_id
+  for update;
+
+  select * into strict m
+  from public.tournament_matches
+  where id = p_match
+    and event_id = e.id
+  for update;
+
+  if t.status not in ('registration_open', 'registration_closed', 'in_progress') then
+    raise exception 'LOCKED';
+  end if;
+
+  if m.version is distinct from p_version then
+    raise exception 'VERSION_CONFLICT';
+  end if;
+
+  if m.entry1_id is null or m.entry2_id is null or coalesce(m.result_type, 'normal') = 'bye' then
+    raise exception 'INVALID_MATCH';
+  end if;
+
+  v_is_manager := public.can_manage_tournament(t.id);
+  v_is_email_ref := auth.uid() is not null and m.court_info is not null and exists (
+    select 1
+    from public.vt_referees r
+    where r.tournament_id = t.id
+      and r.court::text = m.court_info
+      and r.user_id = auth.uid()
+  );
+  v_is_pin_ref := p_court_number is not null
+    and v_pin is not null
+    and m.court_info = p_court_number::text
+    and exists (
+      select 1
+      from public.court_pins cp
+      where cp.tournament_id = t.id
+        and cp.court_number = p_court_number
+        and cp.pin_hash = extensions.crypt(v_pin, cp.pin_hash)
+    );
+
+  if not (v_is_manager or v_is_email_ref or v_is_pin_ref) then
+    raise exception 'FORBIDDEN';
+  end if;
+
+  if p_games is null or jsonb_typeof(p_games) <> 'array' then
+    raise exception 'INVALID_SCORE';
+  end if;
+
+  if jsonb_array_length(p_games) = 0 then
+    if m.stage = 'group' and exists (
+      select 1
+      from public.tournament_matches km
+      where km.event_id = e.id
+        and km.stage = 'knockout'
+    ) then
+      raise exception 'NEXT_STAGE_LOCKED';
+    end if;
+
+    if m.stage = 'knockout' then
+      select * into later
+      from public.tournament_matches km
+      where km.event_id = e.id
+        and km.stage = 'knockout'
+        and km.round = m.round + 1
+        and km.bracket_position = m.bracket_position / 2
+      for update;
+
+      if found then
+        if later.status not in ('pending', 'ready') then
+          raise exception 'NEXT_MATCH_STARTED';
+        end if;
+
+        update public.tournament_matches
+        set entry1_id = case when m.bracket_position % 2 = 0 then null else entry1_id end,
+            entry2_id = case when m.bracket_position % 2 = 1 then null else entry2_id end,
+            status = 'pending',
+            version = version + 1
+        where id = later.id;
+      end if;
+    end if;
+
+    update public.tournament_matches
+    set points_a = 0,
+        points_b = 0,
+        sets_a = 0,
+        sets_b = 0,
+        game_scores = '[]'::jsonb,
+        status = 'ready',
+        winner_id = null,
+        score = null,
+        version = version + 1,
+        updated_at = now()
+    where id = m.id;
+
+    insert into public.activity_logs (user_id, tournament_id, action, details)
+    values (
+      auth.uid(),
+      t.id,
+      'COURT_SCORE_CLEAR',
+      jsonb_build_object(
+        'event', e.id,
+        'match', m.id,
+        'court', coalesce(p_court_number::text, m.court_info),
+        'viaPin', (not v_is_manager and v_is_pin_ref)
+      )
+    );
+
+    return jsonb_build_object('success', true, 'matchId', m.id, 'status', 'ready');
+  end if;
+
+  cfg := e.stage_configs->(m.stage || '_scoring');
+  max_games := greatest(1, coalesce((cfg->>'gamesPerMatch')::int, 3));
+  needed := max_games / 2 + 1;
+  target := greatest(1, coalesce((cfg->>'pointsPerGame')::int, 21));
+  is_sd := coalesce((cfg->>'isSuddenDeath')::boolean, false);
+  cap := coalesce(
+    (cfg->>'maxCapPoints')::int,
+    case when target = 21 then 30 when target = 15 then 21 else target + 9 end
+  );
+
+  if jsonb_array_length(p_games) < needed or jsonb_array_length(p_games) > max_games then
+    raise exception 'INVALID_SCORE';
+  end if;
+
+  for item in select value from jsonb_array_elements(p_games) loop
+    if greatest(sa, sb) >= needed then
+      raise exception 'INVALID_SCORE';
+    end if;
+    if coalesce(item->>'scoreA', '') !~ '^[0-9]{1,3}$'
+      or coalesce(item->>'scoreB', '') !~ '^[0-9]{1,3}$'
+    then
+      raise exception 'INVALID_SCORE';
+    end if;
+
+    ga := (item->>'scoreA')::int;
+    gb := (item->>'scoreB')::int;
+    if ga < 0 or gb < 0 or ga = gb then
+      raise exception 'INVALID_SCORE';
+    end if;
+
+    hi := greatest(ga, gb);
+    lo := least(ga, gb);
+    diff := hi - lo;
+
+    if hi < target then
+      raise exception 'INVALID_SCORE';
+    end if;
+
+    if is_sd or cap <= target then
+      if not (hi = target and diff >= 1) then
+        raise exception 'INVALID_SCORE';
+      end if;
+    else
+      if not (
+        (hi = target and diff >= 2)
+        or (hi > target and hi < cap and diff = 2)
+        or (hi = cap and diff in (1, 2))
+      ) then
+        raise exception 'INVALID_SCORE';
+      end if;
+    end if;
+
+    if ga > gb then
+      sa := sa + 1;
+    else
+      sb := sb + 1;
+    end if;
+
+    v_clean_games := v_clean_games || jsonb_build_object('scoreA', ga, 'scoreB', gb);
+  end loop;
+
+  if greatest(sa, sb) <> needed then
+    raise exception 'INVALID_SCORE';
+  end if;
+
+  w := case when sa > sb then m.entry1_id else m.entry2_id end;
+
+  if m.status = 'completed' and m.winner_id is distinct from w then
+    if m.stage = 'group' and exists (
+      select 1
+      from public.tournament_matches km
+      where km.event_id = e.id
+        and km.stage = 'knockout'
+    ) then
+      raise exception 'NEXT_STAGE_LOCKED';
+    end if;
+  end if;
+
+  if m.stage = 'knockout' then
+    select * into later
+    from public.tournament_matches km
+    where km.event_id = e.id
+      and km.stage = 'knockout'
+      and km.round = m.round + 1
+      and km.bracket_position = m.bracket_position / 2
+    for update;
+
+    if found then
+      if m.winner_id is distinct from w and later.status not in ('pending', 'ready') then
+        raise exception 'NEXT_MATCH_STARTED';
+      end if;
+
+      if later.status in ('pending', 'ready') then
+        update public.tournament_matches
+        set entry1_id = case when m.bracket_position % 2 = 0 then w else entry1_id end,
+            entry2_id = case when m.bracket_position % 2 = 1 then w else entry2_id end,
+            status = case
+              when (case when m.bracket_position % 2 = 0 then entry2_id else entry1_id end) is null
+              then 'pending'
+              else 'ready'
+            end,
+            version = version + 1
+        where id = later.id;
+      end if;
+    end if;
+  end if;
+
+  select string_agg((j->>'scoreA') || '-' || (j->>'scoreB'), ', ')
+    into v_score_text
+  from jsonb_array_elements(v_clean_games) j;
+
+  update public.tournament_matches
+  set points_a = 0,
+      points_b = 0,
+      sets_a = sa,
+      sets_b = sb,
+      game_scores = v_clean_games,
+      status = 'completed',
+      winner_id = w,
+      score = v_score_text,
+      version = version + 1,
+      updated_at = now()
+  where id = m.id;
+
+  update public.tournaments
+  set status = 'in_progress'
+  where id = t.id
+    and status in ('registration_open', 'registration_closed');
+
+  insert into public.activity_logs (user_id, tournament_id, action, details)
+  values (
+    auth.uid(),
+    t.id,
+    'COURT_SCORE_SET',
+    jsonb_build_object(
+      'event', e.id,
+      'match', m.id,
+      'score', v_score_text,
+      'winner', w,
+      'court', coalesce(p_court_number::text, m.court_info),
+      'viaPin', (not v_is_manager and v_is_pin_ref)
+    )
+  );
+
+  return jsonb_build_object(
+    'success', true,
+    'matchId', m.id,
+    'status', 'completed',
+    'winnerId', w
+  );
+end $$;
+
 revoke all on function
   public.list_tournament_court_pins(uuid),
   public.set_tournament_court_pin(uuid, int, text, text)
@@ -815,13 +1133,15 @@ to authenticated;
 revoke all on function
   public.verify_court_pin(int, text, uuid),
   public.court_pin_get_board(text, int, text),
-  public.vt_court_score(uuid, int, text, text, int, text)
+  public.vt_court_score(uuid, int, text, text, int, text),
+  public.vt_set_match_score(uuid, int, jsonb, int, text)
 from public;
 
 grant execute on function
   public.verify_court_pin(int, text, uuid),
   public.court_pin_get_board(text, int, text),
-  public.vt_court_score(uuid, int, text, text, int, text)
+  public.vt_court_score(uuid, int, text, text, int, text),
+  public.vt_set_match_score(uuid, int, jsonb, int, text)
 to anon, authenticated;
 
 notify pgrst, 'reload schema';

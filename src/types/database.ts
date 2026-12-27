@@ -918,6 +918,21 @@ export type Database = {
           matchId?: string;
         };
       };
+      vt_set_match_score: {
+        Args: {
+          p_match: string;
+          p_version: number;
+          p_games: { scoreA: number; scoreB: number }[];
+          p_court_number?: number | null;
+          p_pin?: string | null;
+        };
+        Returns: {
+          success: boolean;
+          matchId?: string;
+          status?: string;
+          winnerId?: string;
+        };
+      };
       calculate_club_rankings: {
         Args: {
           p_tournament_id?: string | null;

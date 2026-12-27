@@ -40,8 +40,9 @@ import { addManualAthlete } from '@/lib/services/registrationService';
 import { isDoublesEvent, submitManualEntries } from '@/components/organizer/manualEntries';
 import { requiresPartner, tieredPairing } from '@/components/registration/checkout';
 import { mapReconciliationError } from '@/components/organizer/reconciliation';
-import type { Board } from '@/components/competition/engine';
-import { loadBoard } from '@/components/competition/store';
+import { rules, type Board } from '@/components/competition/engine';
+import { loadBoard, save } from '@/components/competition/store';
+import DirectScoreEditor from '@/components/competition/DirectScoreEditor';
 import ScheduleMatrixView from '@/components/competition/ScheduleMatrixView';
 import EventDiagramView from '@/components/competition/EventDiagramView';
 import {
@@ -188,6 +189,9 @@ function Page({ t }: { t: Details }) {
   const [addEventId, setAddEventId] = useState('');
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState('');
+  const [editingFixtureId, setEditingFixtureId] = useState<string | null>(null);
+  const [scoreBusyId, setScoreBusyId] = useState<string | null>(null);
+  const [scoreErr, setScoreErr] = useState('');
   const section = useRef<HTMLElement>(null);
   const flashTimer = useRef<number | null>(null);
   const activeAddEventId =
@@ -319,6 +323,40 @@ function Page({ t }: { t: Details }) {
       });
     }, 80);
     flashTimer.current = window.setTimeout(() => setFlashMatchId(null), 1900);
+  }
+  function scoreMessage(ex: unknown): string {
+    const code = ex instanceof Error ? ex.message : '';
+    if (code === 'VERSION_CONFLICT') {
+      return en
+        ? 'Match updated elsewhere. Refreshing latest scores.'
+        : 'Trận đấu vừa được cập nhật ở nơi khác. Vui lòng thử lại.';
+    }
+    if (code === 'INVALID_SCORE') {
+      return en
+        ? 'Invalid score for this round scoring preset.'
+        : 'Tỷ số không hợp lệ với luật tính điểm của vòng đấu này.';
+    }
+    if (code === 'NEXT_MATCH_STARTED') {
+      return en
+        ? 'Cannot change winner after the next round match has started.'
+        : 'Trận vòng sau đã bắt đầu nên không thể đổi đội thắng hoặc xóa tỷ số.';
+    }
+    if (code === 'NEXT_STAGE_LOCKED') {
+      return en
+        ? 'Knockout stage already drawn; group winner cannot be changed.'
+        : 'Vòng loại trực tiếp đã bốc thăm nên không thể đổi đội thắng hoặc xóa tỷ số.';
+    }
+    if (code === 'LOCKED') {
+      return en ? 'Tournament results are locked.' : 'Giải đã khóa kết quả.';
+    }
+    if (code === 'FORBIDDEN') {
+      return en
+        ? 'Please sign in as the tournament organizer to edit scores.'
+        : 'Vui lòng đăng nhập đúng tài khoản Ban Tổ Chức để nhập tỷ số.';
+    }
+    return en
+      ? 'Unable to save score. Please try again.'
+      : 'Không lưu được tỷ số. Vui lòng thử lại.';
   }
   const formats = {
     knockout: en ? 'Knockout' : 'Loại trực tiếp',
@@ -992,54 +1030,135 @@ function Page({ t }: { t: Details }) {
                             : 'Ban tổ chức chưa công bố lịch thi đấu.'}
                         </p>
                       )}
-                      {matches.map((m) => (
-                        <article
-                          key={m.id}
-                          id={`fixture-${m.id}`}
-                          className={s.fixture}
-                          data-live={m.status === 'in_progress'}
-                          data-flash={flashMatchId === m.id ? 'true' : undefined}
-                        >
-                          <div>
-                            <strong>
-                              {m.status === 'in_progress'
-                                ? en
-                                  ? 'Live'
-                                  : 'Trực tiếp'
-                                : ['completed', 'retired', 'walkover'].includes(m.status)
+                      {scoreErr && (
+                        <p role="alert" className={s.scoreAlert}>
+                          {scoreErr}
+                        </p>
+                      )}
+                      {matches.map((m) => {
+                        const bm =
+                          canManage && board && !board.published
+                            ? board.matches.find((x) => x.id === m.id)
+                            : undefined;
+                        const ev = bm ? t.events.find((e) => e.id === bm.event) : undefined;
+                        const canDirectEdit = Boolean(bm && ev && !bm.bye && bm.a && bm.b);
+                        const showDirectEditor =
+                          canDirectEdit && (bm!.status === 'ready' || editingFixtureId === bm!.id);
+
+                        return (
+                          <article
+                            key={m.id}
+                            id={`fixture-${m.id}`}
+                            className={s.fixture}
+                            data-live={m.status === 'in_progress'}
+                            data-flash={flashMatchId === m.id ? 'true' : undefined}
+                          >
+                            <div>
+                              <strong>
+                                {m.status === 'in_progress'
                                   ? en
-                                    ? 'Finished'
-                                    : 'Đã kết thúc'
-                                  : m.time
-                                    ? dateTime(m.time)
-                                    : en
-                                      ? 'Upcoming'
-                                      : 'Sắp đấu'}
-                            </strong>
-                            <span>
-                              {[
-                                m.court && (en ? 'Court ' : 'Sân ') + m.court,
-                                en && t.sample ? 'Semi-final' : m.round,
-                                title(m.eventId),
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          </div>
-                          <table>
-                            <tbody>
-                              {m.teams.map((team, i) => (
-                                <tr key={i}>
-                                  <th scope="row">{team}</th>
-                                  {m.games.map((g, j) => (
-                                    <td key={j}>{i ? g.scoreB : g.scoreA}</td>
-                                  ))}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </article>
-                      ))}
+                                    ? 'Live'
+                                    : 'Trực tiếp'
+                                  : ['completed', 'retired', 'walkover'].includes(m.status)
+                                    ? en
+                                      ? 'Finished'
+                                      : 'Đã kết thúc'
+                                    : m.time
+                                      ? dateTime(m.time)
+                                      : en
+                                        ? 'Upcoming'
+                                        : 'Sắp đấu'}
+                              </strong>
+                              <span>
+                                {[
+                                  m.court && (en ? 'Court ' : 'Sân ') + m.court,
+                                  en && t.sample ? 'Semi-final' : m.round,
+                                  title(m.eventId),
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </div>
+                            {showDirectEditor ? (
+                              <DirectScoreEditor
+                                match={bm!}
+                                teamAName={m.teams[0]}
+                                teamBName={m.teams[1]}
+                                config={rules(ev!, bm!)}
+                                busy={scoreBusyId === bm!.id}
+                                en={en}
+                                dark={m.status === 'in_progress'}
+                                allowClear={bm!.status !== 'ready' || bm!.games.length > 0}
+                                onCancel={
+                                  bm!.status !== 'ready'
+                                    ? () => {
+                                        setEditingFixtureId(null);
+                                        setScoreErr('');
+                                      }
+                                    : undefined
+                                }
+                                onSave={async (games) => {
+                                  setScoreBusyId(bm!.id);
+                                  setScoreErr('');
+                                  try {
+                                    const updated = await save(t, ev!, {
+                                      type: 'set_score',
+                                      data: { id: bm!.id, version: bm!.version, games },
+                                    });
+                                    setBoard(updated);
+                                    setEditingFixtureId(null);
+                                    setReload((n) => n + 1);
+                                  } catch (ex) {
+                                    setScoreErr(scoreMessage(ex));
+                                  } finally {
+                                    setScoreBusyId(null);
+                                  }
+                                }}
+                              />
+                            ) : (
+                              <>
+                                <table>
+                                  <tbody>
+                                    {m.teams.map((team, i) => (
+                                      <tr key={i}>
+                                        <th scope="row">{team}</th>
+                                        {m.games.map((g, j) => (
+                                          <td key={j}>{i ? g.scoreB : g.scoreA}</td>
+                                        ))}
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                                {canDirectEdit && (
+                                  <div
+                                    className={s.fixtureEditBar}
+                                    data-dark={m.status === 'in_progress' ? 'true' : undefined}
+                                  >
+                                    <button
+                                      type="button"
+                                      className={s.fixtureEditBtn}
+                                      data-dark={m.status === 'in_progress' ? 'true' : undefined}
+                                      disabled={scoreBusyId !== null}
+                                      onClick={() => {
+                                        setScoreErr('');
+                                        setEditingFixtureId(bm!.id);
+                                      }}
+                                    >
+                                      {m.status === 'in_progress'
+                                        ? en
+                                          ? 'Enter final score'
+                                          : 'Nhập tỷ số kết thúc'
+                                        : en
+                                          ? 'Edit score'
+                                          : 'Sửa tỷ số'}
+                                    </button>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </article>
+                        );
+                      })}
                     </>
                   )}
                 </>
