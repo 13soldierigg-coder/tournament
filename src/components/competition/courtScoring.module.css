@@ -1,15 +1,52 @@
 .page {
+  --ink: #081631;
+  --green: #00783f;
+  --line: #d7dfe4;
+  --lime: #c0fa43;
   background: #f6f9f8;
+  color: #081631;
+  color-scheme: light;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  overflow-wrap: anywhere;
   min-height: 88vh;
   padding: 20px 0 72px;
   font-size: 14px;
 }
 
 .dedicatedPage {
+  --ink: #081631;
+  --green: #00783f;
+  --line: #d7dfe4;
+  --lime: #c0fa43;
   background: #f6f9f8;
+  color: #081631;
+  color-scheme: light;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  overflow-wrap: anywhere;
   min-height: 100dvh;
   padding-bottom: 32px;
   font-size: 14px;
+}
+
+.dedicatedPage ::selection {
+  background: #c0fa43;
+  color: #081631;
+}
+
+.dedicatedPage svg {
+  flex-shrink: 0;
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.dedicatedPage :is(button, a, select) {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dedicatedPage :is(button, a, select, input):focus-visible {
+  outline: 3px solid #1384bf;
+  outline-offset: 2px;
 }
 
 .dedTopBar {
@@ -131,6 +168,7 @@
 
 .servicePicker {
   background: #ffffff;
+  color: #081631;
   border: 1px solid #dfe6e5;
   border-radius: 14px;
   padding: 14px 16px;
@@ -282,6 +320,7 @@
 
 .courtSurface {
   background: #f2faf5;
+  color: #081631;
   border: 2px solid #2b6e4c;
   display: grid;
 }
@@ -354,6 +393,7 @@
   border-top: 2px dashed #1f4f38;
   border-bottom: 2px dashed #1f4f38;
   background: #ffffff;
+  color: #081631;
   padding: 6px 12px;
   display: flex;
   align-items: center;
@@ -376,6 +416,7 @@
 
 .dedScoreSection {
   background: #ffffff;
+  color: #081631;
   border: 2px solid var(--green);
   border-radius: 14px;
   overflow: hidden;
@@ -602,6 +643,7 @@
   max-width: 520px;
   margin: 24px auto;
   background: #ffffff;
+  color: #081631;
   border: 1px solid #dfe6e5;
   border-radius: 18px;
   padding: clamp(20px, 4vw, 32px);
@@ -669,6 +711,7 @@
   text-align: center;
   color: var(--ink);
   background: #ffffff;
+  color-scheme: light;
 }
 
 .pinFieldInput::placeholder {
@@ -845,6 +888,7 @@
 
 .liveCard {
   background: #ffffff;
+  color: #081631;
   border: 2px solid var(--green);
   border-radius: 16px;
   padding: clamp(14px, 2.5vw, 22px);
@@ -862,6 +906,7 @@
 .queueCard,
 .doneCard {
   background: #ffffff;
+  color: #081631;
   border: 1px solid #dfe6e5;
   border-radius: 14px;
   padding: 16px;

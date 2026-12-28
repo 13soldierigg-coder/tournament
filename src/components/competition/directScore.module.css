@@ -1,11 +1,13 @@
 .editor {
   display: grid;
   gap: 0;
+  color: #081631;
   border-top: 1px solid #e7edeb;
   margin-top: 6px;
 }
 
 .editor[data-dark='true'] {
+  color: #ffffff;
   border-top-color: rgba(255, 255, 255, 0.16);
 }
 
@@ -63,7 +65,7 @@
   min-width: 110px;
   font-size: 15px;
   font-weight: 700;
-  color: var(--ink);
+  color: var(--ink, #081631);
   word-break: break-word;
 }
 
@@ -79,7 +81,7 @@
   color: var(--lime);
 }
 
-.scoreInput {
+.editor .scoreInput {
   width: 52px;
   min-height: 40px;
   padding: 6px 4px;
@@ -87,18 +89,19 @@
   border-radius: 8px;
   background: #ffffff;
   color: #071d31;
+  color-scheme: light;
   text-align: center;
   font-size: 16px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
-.scoreInput::placeholder {
+.editor .scoreInput::placeholder {
   color: #52677a;
   opacity: 1;
 }
 
-.scoreInput:focus {
+.editor .scoreInput:focus {
   outline: none;
   border-color: var(--green);
   box-shadow: 0 0 0 3px rgba(0, 120, 63, 0.14);
@@ -149,10 +152,10 @@
   margin-left: auto;
 }
 
-.saveBtn,
-.neutralBtn,
-.clearBtn,
-.dangerConfirmBtn {
+.editor .saveBtn,
+.editor .neutralBtn,
+.editor .clearBtn,
+.editor .dangerConfirmBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -166,52 +169,57 @@
   cursor: pointer;
 }
 
-.saveBtn {
+.editor .saveBtn {
   background: var(--green);
   border: 1px solid var(--green);
   color: #ffffff;
 }
 
-.saveBtn:hover:not(:disabled) {
+.editor .saveBtn:hover:not(:disabled) {
   background: #005d32;
+  border-color: #005d32;
+  color: #ffffff;
 }
 
-.neutralBtn {
+.editor .neutralBtn {
   background: #ffffff;
   border: 1px solid #c5d3cd;
   color: #071d31;
 }
 
-.neutralBtn:hover:not(:disabled) {
+.editor .neutralBtn:hover:not(:disabled) {
   border-color: var(--green);
   color: var(--green);
 }
 
-.clearBtn {
+.editor .clearBtn {
   background: #ffffff;
   border: 1px solid #e5b7b7;
   color: #9e1c28;
 }
 
-.clearBtn:hover:not(:disabled) {
+.editor .clearBtn:hover:not(:disabled) {
   background: #fff2f2;
   border-color: #9e1c28;
+  color: #9e1c28;
 }
 
-.dangerConfirmBtn {
+.editor .dangerConfirmBtn {
   background: #9e1c28;
   border: 1px solid #9e1c28;
   color: #ffffff;
 }
 
-.dangerConfirmBtn:hover:not(:disabled) {
+.editor .dangerConfirmBtn:hover:not(:disabled) {
   background: #7d141e;
+  border-color: #7d141e;
+  color: #ffffff;
 }
 
-.saveBtn:disabled,
-.neutralBtn:disabled,
-.clearBtn:disabled,
-.dangerConfirmBtn:disabled {
+.editor .saveBtn:disabled,
+.editor .neutralBtn:disabled,
+.editor .clearBtn:disabled,
+.editor .dangerConfirmBtn:disabled {
   opacity: 0.48;
   cursor: not-allowed;
 }
